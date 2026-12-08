@@ -1,0 +1,443 @@
+Godot Engine v4.7.1.stable.official.a13da4feb - https://godotengine.org
+
+Could not find version of build tools that matches Target SDK, using 35.0.0
+[   0% ] first_scan_filesystem | Started 项目初始化 (5 steps)
+[   0% ] first_scan_filesystem | 正在扫描文件结构……
+[  16% ] first_scan_filesystem | 正在加载全局类名……
+[  33% ] first_scan_filesystem | 正在校验 GDExtension……
+[  50% ] first_scan_filesystem | 正在创建自动加载脚本……
+[  66% ] first_scan_filesystem | 正在初始化插件……
+MCP | plugin disabled in headless mode
+[  83% ] first_scan_filesystem | 正在启动文件扫描……
+[ DONE ] first_scan_filesystem
+
+MCP | export: stripping autoload/_mcp_game_helper from the exported pack (restored in the editor after export)
+[   0% ] export | Started Exporting for iOS (Project Files Only) (2 steps)
+[   0% ] export | Making .pck
+[   0% ] savepack | Started 打包中 (102 steps)
+[   1% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-eb1b07cfc762e75b34388d664189fc32-magic_glove.res
+[   1% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-2fe51d56b6bbc48b8c9d8ffd239916a2-inspect_bomb.res
+[   2% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-ad39bc9a86cf9f60f560ea4df8935f87-increase_steps.res
+[   3% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-138015109ae46ac538e352950c878089-hold_position.res
+[   3% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-f998050cb413d513e26d56577bcd0e4e-heal_blast.res
+[   4% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-3c7d5e94eab4f214a3bdcc2f6909ceae-double_damage.res
+[   5% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-70ca3e9ad03855b43809d4fd66c73c76-deflect_blast.res
+[   5% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-af1396fd461f7c709f4e65a0dd53848b-chip_clip.res
+[   6% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-bfffabb24c6a00bc28654098ab7c0466-block_recovery.res
+[   7% ] savepack | 正在保存文件：res://.godot/imported/dialogue_button.png-689b0bf00b5c7ee4bbe079fa87f15ed9.ctex
+[   7% ] savepack | 正在保存文件：res://assets/ui/dialogue_button.png.import
+[   7% ] savepack | 正在保存文件：res://.godot/imported/dialogue.png-45b4b87dacaf60e4ef66f1da035d8ba5.ctex
+[   7% ] savepack | 正在保存文件：res://assets/ui/dialogue.png.import
+[   8% ] savepack | 正在保存文件：res://.godot/imported/unavailable.png-95400c4df881161a927c901b4064c7f3.ctex
+[   8% ] savepack | 正在保存文件：res://assets/ui/workshop/unavailable.png.import
+[   9% ] savepack | 正在保存文件：res://.godot/imported/special.png-4980a9f65269847a9ca6b3c1c7ec62ac.ctex
+[   9% ] savepack | 正在保存文件：res://assets/ui/workshop/special.png.import
+[   9% ] savepack | 正在保存文件：res://scripts/rules/match_rules.gdc
+[  10% ] savepack | 正在保存文件：res://scripts/rules/landlord_selection.gdc
+[  11% ] savepack | 正在保存文件：res://scripts/rules/item_rules.gdc
+[  12% ] savepack | 正在保存文件：res://scripts/rules/bomb_rules.gdc
+[  12% ] savepack | 正在保存文件：res://scripts/npc/npc_policy.gdc
+[  13% ] savepack | 正在保存文件：res://scripts/match/table_stage.gdc
+[  14% ] savepack | 正在保存文件：res://scripts/match/match_controller.gdc
+[  14% ] savepack | 正在保存文件：res://scripts/match/match_audio.gdc
+[  15% ] savepack | 正在保存文件：res://scripts/match/item_performance.gdc
+[  16% ] savepack | 正在保存文件：res://scripts/match/casino_table.gdc
+[  16% ] savepack | 正在保存文件：res://scripts/data/match_config.gdc
+[  17% ] savepack | 正在保存文件：res://scripts/data/item_definition.gdc
+[  18% ] savepack | 正在保存文件：res://scripts/data/challenge_session.gdc
+[  18% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-93b10a63913aa90bb4b5669609ed68d7-table_view.scn
+[  19% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-79dd3ab530fc0aed4f9ba21f09ab2efd-main_menu.scn
+[  20% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-d1958b5543bcbc2eb0eb46f3023151c0-table_stage.scn
+[  21% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-c73081ee41be8ee43f1e1de0432acf20-match.scn
+[  21% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-a9fd0047911b0d24629750762f775b70-workshop_wood.res
+[  22% ] savepack | 正在保存文件：res://resources/match/workshop_surface.gdshader
+[  23% ] savepack | 正在保存文件：res://resources/match/workshop_print.gdshader
+[  23% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-04f51f80827703f04662b310473f65c2-workshop_felt.res
+[  24% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-06df4b8a06515c089fd1900647d72a3f-prototype_match.res
+[  25% ] savepack | 正在保存文件：res://resources/match/menu_bomb.gdshader
+[  25% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-e57886013fecfdfbe276b2ba7bbb88bf-water_bottle.res
+[  26% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-44543a99f65f6dcd3fbd772ea7ec3456-ward.res
+[  27% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-5c8a901230ebd5dc4e709d68f6860f19-small_pot.res
+[  27% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-9d7a66020f22e2781fa8dc9bce5436bf-sleeping_pill.res
+[  28% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-f3be58b15608c412616397b371a499b4-reverse_direction.res
+[  29% ] savepack | 正在保存文件：res://.godot/imported/slot.png-c2398ef78a238638bc08b0f9db7ae645.ctex
+[  29% ] savepack | 正在保存文件：res://assets/ui/workshop/slot.png.import
+[  29% ] savepack | 正在保存文件：res://.godot/imported/selected.png-e39642715cffbf809ce19b8c56271477.ctex
+[  29% ] savepack | 正在保存文件：res://assets/ui/workshop/selected.png.import
+[  30% ] savepack | 正在保存文件：res://.godot/imported/pressed.png-9a6e97557de58199fc5bf4ce09700e44.ctex
+[  30% ] savepack | 正在保存文件：res://assets/ui/workshop/pressed.png.import
+[  31% ] savepack | 正在保存文件：res://.godot/imported/panel.png-caa29fe332ef11c7863c9a12e350fe30.ctex
+[  31% ] savepack | 正在保存文件：res://assets/ui/workshop/panel.png.import
+[  32% ] savepack | 正在保存文件：res://.godot/imported/occupied.png-01422176d4d319d12d89929093b221e2.ctex
+[  32% ] savepack | 正在保存文件：res://assets/ui/workshop/occupied.png.import
+[  32% ] savepack | 正在保存文件：res://.godot/imported/hover.png-85af2cc0d32518b6abc1f7f20f00b365.ctex
+[  32% ] savepack | 正在保存文件：res://assets/ui/workshop/hover.png.import
+[  33% ] savepack | 正在保存文件：res://.godot/imported/highlight.png-9f6afa16c10217250de77c076cb2afca.ctex
+[  33% ] savepack | 正在保存文件：res://assets/ui/workshop/highlight.png.import
+[  33% ] savepack | 正在保存文件：res://.godot/imported/disabled.png-1e71379015a93daded97e3094ddc7775.ctex
+[  33% ] savepack | 正在保存文件：res://assets/ui/workshop/disabled.png.import
+[  33% ] savepack | 正在保存文件：res://.godot/imported/button.png-4bf2ef7d4eb7612e9f7e48b670f1501c.ctex
+[  33% ] savepack | 正在保存文件：res://assets/ui/workshop/button.png.import
+[  34% ] savepack | 正在保存文件：res://.godot/imported/use_reverse_direction.wav-b5185ddfe1fb1073139157c1c60634b2.sample
+[  34% ] savepack | 正在保存文件：res://assets/audio/sfx/use_reverse_direction.wav.import
+[  35% ] savepack | 正在保存文件：res://.godot/imported/use_magic_glove.wav-41aafe4c49fa744c258b2d4d383bc1ef.sample
+[  35% ] savepack | 正在保存文件：res://assets/audio/sfx/use_magic_glove.wav.import
+[  35% ] savepack | 正在保存文件：res://.godot/imported/use_inspect_bomb.wav-89e1ef27a3c9030a53a5a64f9ba20558.sample
+[  35% ] savepack | 正在保存文件：res://assets/audio/sfx/use_inspect_bomb.wav.import
+[  36% ] savepack | 正在保存文件：res://.godot/imported/turn_button_pressed.png-c2e302d60b171ef315c5c6cf441aa02c.ctex
+[  36% ] savepack | 正在保存文件：res://assets/ui/table_controls/turn_button_pressed.png.import
+[  37% ] savepack | 正在保存文件：res://.godot/imported/turn_button.png-ccca5b4fc9aec1ca727d84e6a53c71dc.ctex
+[  37% ] savepack | 正在保存文件：res://assets/ui/table_controls/turn_button.png.import
+[  37% ] savepack | 正在保存文件：res://.godot/imported/counter.png-05bcf67579f16b49bd7119dc9055a54d.ctex
+[  37% ] savepack | 正在保存文件：res://assets/ui/table_controls/counter.png.import
+[  38% ] savepack | 正在保存文件：res://.godot/imported/table_top.png-157262fed2140285eaf7e68df5cc0169.ctex
+[  38% ] savepack | 正在保存文件：res://assets/ui/discard_minigame/table_top.png.import
+[  39% ] savepack | 正在保存文件：res://.godot/imported/table_bottom.png-e222f4d57fcfaab9ae44955fd238c895.ctex
+[  39% ] savepack | 正在保存文件：res://assets/ui/discard_minigame/table_bottom.png.import
+[  40% ] savepack | 正在保存文件：res://.godot/imported/cabinet.png-c6ea9bbfd504851973e711c29dee51d9.ctex
+[  40% ] savepack | 正在保存文件：res://assets/ui/discard_minigame/cabinet.png.import
+[  40% ] savepack | 正在保存文件：res://.godot/imported/bomb.png-a8a25ebbe07e703aab1a2763bf9016f6.ctex
+[  40% ] savepack | 正在保存文件：res://assets/ui/discard_minigame/bomb.png.import
+[  41% ] savepack | 正在保存文件：res://.godot/imported/bin_lip.png-ff1fa43aea454f729ff2753f9334bfd5.ctex
+[  41% ] savepack | 正在保存文件：res://assets/ui/discard_minigame/bin_lip.png.import
+[  42% ] savepack | 正在保存文件：res://.godot/imported/bin.png-f80328253f69774cf6639750dd282387.ctex
+[  42% ] savepack | 正在保存文件：res://assets/ui/discard_minigame/bin.png.import
+[  42% ] savepack | 正在保存文件：res://.godot/imported/background.png-a6d5268b3e0e0c3b7519f6b12611d230.ctex
+[  42% ] savepack | 正在保存文件：res://assets/ui/discard_minigame/background.png.import
+[  43% ] savepack | 正在保存文件：res://.godot/imported/water_bottle.png-5bef079d43bf48a26943d0e7883f77cf.ctex
+[  43% ] savepack | 正在保存文件：res://assets/sprites/items/water_bottle.png.import
+[  44% ] savepack | 正在保存文件：res://.godot/imported/ward.svg-3202da69a21bc76193688fbb894034ff.ctex
+[  44% ] savepack | 正在保存文件：res://assets/sprites/items/ward.svg.import
+[  44% ] savepack | 正在保存文件：res://.godot/imported/small_pot.svg-b097df4ec741141f807ad8d429350913.ctex
+[  44% ] savepack | 正在保存文件：res://assets/sprites/items/small_pot.svg.import
+[  45% ] savepack | 正在保存文件：res://.godot/imported/sleeping_pill.png-bfed4c90b94f6581c28789cca7ef1eb0.ctex
+[  45% ] savepack | 正在保存文件：res://assets/sprites/items/sleeping_pill.png.import
+[  46% ] savepack | 正在保存文件：res://.godot/imported/reverse_direction.png-0b00e11e38a2edc3423887af4119d102.ctex
+[  46% ] savepack | 正在保存文件：res://assets/sprites/items/reverse_direction.png.import
+[  46% ] savepack | 正在保存文件：res://.godot/imported/magic_glove.png-077337b1283b2e94313b198dd860202d.ctex
+[  46% ] savepack | 正在保存文件：res://assets/sprites/items/magic_glove.png.import
+[  47% ] savepack | 正在保存文件：res://.godot/imported/inspect_bomb.png-08f06834924cd8df71aa80a1556621db.ctex
+[  47% ] savepack | 正在保存文件：res://assets/sprites/items/inspect_bomb.png.import
+[  48% ] savepack | 正在保存文件：res://.godot/imported/increase_steps.png-5a2bb1adece5f04a07e6fda661161e77.ctex
+[  48% ] savepack | 正在保存文件：res://assets/sprites/items/increase_steps.png.import
+[  48% ] savepack | 正在保存文件：res://.godot/imported/hold_position.png-97119be8476a18826366158b00af09b7.ctex
+[  48% ] savepack | 正在保存文件：res://assets/sprites/items/hold_position.png.import
+[  49% ] savepack | 正在保存文件：res://.godot/imported/heal_blast.png-36a17fb4bce0e22cf2b54002e47994c0.ctex
+[  49% ] savepack | 正在保存文件：res://assets/sprites/items/heal_blast.png.import
+[  50% ] savepack | 正在保存文件：res://.godot/imported/double_damage.png-5be8cfdf478d65fe1e8885f99147dfe2.ctex
+[  50% ] savepack | 正在保存文件：res://assets/sprites/items/double_damage.png.import
+[  51% ] savepack | 正在保存文件：res://.godot/imported/deflect_blast.png-65083f8bb0d743072afa55eb13418621.ctex
+[  51% ] savepack | 正在保存文件：res://assets/sprites/items/deflect_blast.png.import
+[  51% ] savepack | 正在保存文件：res://.godot/imported/chip_clip.svg-559afff6f1049de754f6bd830173aa70.ctex
+[  51% ] savepack | 正在保存文件：res://assets/sprites/items/chip_clip.svg.import
+[  52% ] savepack | 正在保存文件：res://.godot/imported/block_recovery.png-286f5643041ebf041f57c989dfaa455e.ctex
+[  52% ] savepack | 正在保存文件：res://assets/sprites/items/block_recovery.png.import
+[  53% ] savepack | 正在保存文件：res://.godot/imported/right_reach.png-4cb8fc9da969db262a7164596229b44d.ctex
+[  53% ] savepack | 正在保存文件：res://assets/sprites/hands/right_reach.png.import
+[  53% ] savepack | 正在保存文件：res://.godot/imported/right_pinch.png-8992d88240920c26fa13f93330f7168e.ctex
+[  53% ] savepack | 正在保存文件：res://assets/sprites/hands/right_pinch.png.import
+[  54% ] savepack | 正在保存文件：res://.godot/imported/right_grip.png-d6a1b78d258f36037d2ae643465c1611.ctex
+[  54% ] savepack | 正在保存文件：res://assets/sprites/hands/right_grip.png.import
+[  55% ] savepack | 正在保存文件：res://.godot/imported/right_cup.png-b8b39380b43c3843a2a50aa440160d45.ctex
+[  55% ] savepack | 正在保存文件：res://assets/sprites/hands/right_cup.png.import
+[  55% ] savepack | 正在保存文件：res://.godot/imported/left_reach.png-2fc26d2c3f3952a17541cbdc2f5b810b.ctex
+[  55% ] savepack | 正在保存文件：res://assets/sprites/hands/left_reach.png.import
+[  56% ] savepack | 正在保存文件：res://.godot/imported/left_pinch.png-8de4b7e3269d332db05a32dd991a4c93.ctex
+[  56% ] savepack | 正在保存文件：res://assets/sprites/hands/left_pinch.png.import
+[  57% ] savepack | 正在保存文件：res://.godot/imported/left_grip.png-85ff2a6703db44a047fd2d1fd0cb6b58.ctex
+[  57% ] savepack | 正在保存文件：res://assets/sprites/hands/left_grip.png.import
+[  57% ] savepack | 正在保存文件：res://.godot/imported/left_cup.png-0b91bc7c51c349de78ed7d0485a1fafd.ctex
+[  57% ] savepack | 正在保存文件：res://assets/sprites/hands/left_cup.png.import
+[  58% ] savepack | 正在保存文件：res://.godot/imported/workshop-worker-v1.png-1573ed94b29498f871d6959445b91991.ctex
+[  58% ] savepack | 正在保存文件：res://assets/sprites/characters/workshop-worker-v1.png.import
+[  59% ] savepack | 正在保存文件：res://.godot/imported/workshop-mechanic-v1.png-d37b7919bbdc4a9ba60af5818cb52a57.ctex
+[  59% ] savepack | 正在保存文件：res://assets/sprites/characters/workshop-mechanic-v1.png.import
+[  60% ] savepack | 正在保存文件：res://.godot/imported/workshop-foreman-v1.png-7d96f61758810623738c831e64b6d120.ctex
+[  60% ] savepack | 正在保存文件：res://assets/sprites/characters/workshop-foreman-v1.png.import
+[  60% ] savepack | 正在保存文件：res://.godot/imported/timed-sphere.png-29de07c34c281cbee4bff389674168e2.ctex
+[  60% ] savepack | 正在保存文件：res://assets/sprites/bombs/timed-sphere.png.import
+[  61% ] savepack | 正在保存文件：res://.godot/imported/timed-dial-v1.png-fe47f0f3794f4e3696b35f407b716e35.ctex
+[  61% ] savepack | 正在保存文件：res://assets/sprites/bombs/timed-dial-v1.png.import
+[  62% ] savepack | 正在保存文件：res://.godot/imported/chance-sphere.png-26e6c7ebb852d03c4b2a84505060810c.ctex
+[  62% ] savepack | 正在保存文件：res://assets/sprites/bombs/chance-sphere.png.import
+[  62% ] savepack | 正在保存文件：res://.godot/imported/chance-dial-v1.png-b4bb19c4e2061212344dd13ab7e58105.ctex
+[  62% ] savepack | 正在保存文件：res://assets/sprites/bombs/chance-dial-v1.png.import
+[  63% ] savepack | 正在保存文件：res://.godot/imported/normal_2.png-087d422385f2c16c60e34a28f166fa7b.ctex
+[  63% ] savepack | 正在保存文件：res://assets/sprites/bombs/blast/normal_2.png.import
+[  64% ] savepack | 正在保存文件：res://.godot/imported/normal_1.png-f29450913258d4553270240fcbee2f7f.ctex
+[  64% ] savepack | 正在保存文件：res://assets/sprites/bombs/blast/normal_1.png.import
+[  64% ] savepack | 正在保存文件：res://.godot/imported/normal_0.png-a413b2c58dcbc658c1abb729d9ce1a55.ctex
+[  64% ] savepack | 正在保存文件：res://assets/sprites/bombs/blast/normal_0.png.import
+[  65% ] savepack | 正在保存文件：res://.godot/imported/heal_2.png-fbf2c67b897c52559ab820928775bb05.ctex
+[  65% ] savepack | 正在保存文件：res://assets/sprites/bombs/blast/heal_2.png.import
+[  66% ] savepack | 正在保存文件：res://.godot/imported/heal_1.png-c8f91163c726b7519d6dc8794aec403a.ctex
+[  66% ] savepack | 正在保存文件：res://assets/sprites/bombs/blast/heal_1.png.import
+[  66% ] savepack | 正在保存文件：res://.godot/imported/heal_0.png-68849311863d28a7a29d57edbd3fc7a7.ctex
+[  66% ] savepack | 正在保存文件：res://assets/sprites/bombs/blast/heal_0.png.import
+[  66% ] savepack | 正在保存文件：res://.godot/imported/double_2.png-4bbc891bd1aea9d249f9e2259496cf9e.ctex
+[  66% ] savepack | 正在保存文件：res://assets/sprites/bombs/blast/double_2.png.import
+[  67% ] savepack | 正在保存文件：res://.godot/imported/double_1.png-a4fdd22aab3be46f05233dede6718493.ctex
+[  67% ] savepack | 正在保存文件：res://assets/sprites/bombs/blast/double_1.png.import
+[  67% ] savepack | 正在保存文件：res://.godot/imported/double_0.png-7a704736690f1a66163fe188b165bf70.ctex
+[  67% ] savepack | 正在保存文件：res://assets/sprites/bombs/blast/double_0.png.import
+[  68% ] savepack | 正在保存文件：res://.godot/imported/use_water_bottle.wav-1f9406f134bde32d3d4b32a0eb5c567c.sample
+[  68% ] savepack | 正在保存文件：res://assets/audio/sfx/use_water_bottle.wav.import
+[  69% ] savepack | 正在保存文件：res://.godot/imported/use_sleeping_pill.wav-79e035e1c0e28dbb739edb519ea7343c.sample
+[  69% ] savepack | 正在保存文件：res://assets/audio/sfx/use_sleeping_pill.wav.import
+[  70% ] savepack | 正在保存文件：res://.godot/imported/use_increase_steps.wav-a23e74e44da4941ff7e889d25ff209cb.sample
+[  70% ] savepack | 正在保存文件：res://assets/audio/sfx/use_increase_steps.wav.import
+[  70% ] savepack | 正在保存文件：res://.godot/imported/use_hold_position.wav-cb314aa77ba65106d2ad3189201669fa.sample
+[  70% ] savepack | 正在保存文件：res://assets/audio/sfx/use_hold_position.wav.import
+[  71% ] savepack | 正在保存文件：res://.godot/imported/use_heal_blast.wav-65059a8bf55ca98caca2a527c7cd458d.sample
+[  71% ] savepack | 正在保存文件：res://assets/audio/sfx/use_heal_blast.wav.import
+[  72% ] savepack | 正在保存文件：res://.godot/imported/use_double_damage.wav-ccc3da68e9b884b478795063c95fbe79.sample
+[  72% ] savepack | 正在保存文件：res://assets/audio/sfx/use_double_damage.wav.import
+[  72% ] savepack | 正在保存文件：res://.godot/imported/use_deflect_blast.wav-1cb9103a34cc627e1c0855088190a42b.sample
+[  72% ] savepack | 正在保存文件：res://assets/audio/sfx/use_deflect_blast.wav.import
+[  73% ] savepack | 正在保存文件：res://.godot/imported/use_block_recovery.wav-ddc16d5f249391fceb4a13ac40227f23.sample
+[  73% ] savepack | 正在保存文件：res://assets/audio/sfx/use_block_recovery.wav.import
+[  74% ] savepack | 正在保存文件：res://.godot/imported/select_water_bottle.wav-47240d1593f50ba6d17c4934575d5935.sample
+[  74% ] savepack | 正在保存文件：res://assets/audio/sfx/select_water_bottle.wav.import
+[  74% ] savepack | 正在保存文件：res://.godot/imported/select_sleeping_pill.wav-06a744ca36a8d7b17754459b2b74f4b8.sample
+[  74% ] savepack | 正在保存文件：res://assets/audio/sfx/select_sleeping_pill.wav.import
+[  75% ] savepack | 正在保存文件：res://.godot/imported/select_reverse_direction.wav-6760bab5228bcec8085a77c1421b20b5.sample
+[  75% ] savepack | 正在保存文件：res://assets/audio/sfx/select_reverse_direction.wav.import
+[  76% ] savepack | 正在保存文件：res://.godot/imported/select_magic_glove.wav-4290622164d2dce8aee54f86aaecbe27.sample
+[  76% ] savepack | 正在保存文件：res://assets/audio/sfx/select_magic_glove.wav.import
+[  76% ] savepack | 正在保存文件：res://.godot/imported/select_inspect_bomb.wav-f895ea2a29dab5a9dad820617eaad22d.sample
+[  76% ] savepack | 正在保存文件：res://assets/audio/sfx/select_inspect_bomb.wav.import
+[  77% ] savepack | 正在保存文件：res://.godot/imported/select_increase_steps.wav-ea6db64fe57332d1614527e69eacb13f.sample
+[  77% ] savepack | 正在保存文件：res://assets/audio/sfx/select_increase_steps.wav.import
+[  78% ] savepack | 正在保存文件：res://.godot/imported/select_hold_position.wav-ab874ceff80b63604faae6771b003f6c.sample
+[  78% ] savepack | 正在保存文件：res://assets/audio/sfx/select_hold_position.wav.import
+[  79% ] savepack | 正在保存文件：res://.godot/imported/select_heal_blast.wav-1bf17533cd9f44f45e0ab7a67def1438.sample
+[  79% ] savepack | 正在保存文件：res://assets/audio/sfx/select_heal_blast.wav.import
+[  79% ] savepack | 正在保存文件：res://.godot/imported/select_double_damage.wav-e7922886e9d6fe75774d9b9282fbd51a.sample
+[  79% ] savepack | 正在保存文件：res://assets/audio/sfx/select_double_damage.wav.import
+[  80% ] savepack | 正在保存文件：res://.godot/imported/select_deflect_blast.wav-0daa592555623ba26db532441f995dc4.sample
+[  80% ] savepack | 正在保存文件：res://assets/audio/sfx/select_deflect_blast.wav.import
+[  81% ] savepack | 正在保存文件：res://.godot/imported/select_block_recovery.wav-3dcc7d9c4ec87256c45ad72d8119b94f.sample
+[  81% ] savepack | 正在保存文件：res://assets/audio/sfx/select_block_recovery.wav.import
+[  81% ] savepack | 正在保存文件：res://.godot/imported/round_timed.wav-6fc7a1e5ce8fdc4a233fa18ee5f17d0f.sample
+[  81% ] savepack | 正在保存文件：res://assets/audio/sfx/round_timed.wav.import
+[  82% ] savepack | 正在保存文件：res://.godot/imported/round_recovery.wav-ab1db84aa937b87842d7d766aaff41c4.sample
+[  82% ] savepack | 正在保存文件：res://assets/audio/sfx/round_recovery.wav.import
+[  83% ] savepack | 正在保存文件：res://.godot/imported/round_chance.wav-3a7f86fdce5b50601bcfec1aca0e3c0a.sample
+[  83% ] savepack | 正在保存文件：res://assets/audio/sfx/round_chance.wav.import
+[  83% ] savepack | 正在保存文件：res://.godot/imported/round_blocked.wav-4a554fdee9740aef7c3a30a6d186c79d.sample
+[  83% ] savepack | 正在保存文件：res://assets/audio/sfx/round_blocked.wav.import
+[  84% ] savepack | 正在保存文件：res://.godot/imported/hurt_player.wav-eaa742014f2afb8744768ac3686ee191.sample
+[  84% ] savepack | 正在保存文件：res://assets/audio/sfx/hurt_player.wav.import
+[  85% ] savepack | 正在保存文件：res://.godot/imported/hurt_npc.wav-dc85812a8224eca33eb743614f41a26d.sample
+[  85% ] savepack | 正在保存文件：res://assets/audio/sfx/hurt_npc.wav.import
+[  85% ] savepack | 正在保存文件：res://.godot/imported/death_player.wav-218443426f36e2ad08958b3d09049261.sample
+[  85% ] savepack | 正在保存文件：res://assets/audio/sfx/death_player.wav.import
+[  86% ] savepack | 正在保存文件：res://.godot/imported/death_npc.wav-1c6327296499abe28d356cb4648a755f.sample
+[  86% ] savepack | 正在保存文件：res://assets/audio/sfx/death_npc.wav.import
+[  87% ] savepack | 正在保存文件：res://.godot/imported/bomb_pass.wav-a6d6012528130989f742e18916314597.sample
+[  87% ] savepack | 正在保存文件：res://assets/audio/sfx/bomb_pass.wav.import
+[  87% ] savepack | 正在保存文件：res://.godot/imported/bomb_hold.wav-95c9dd261c4c2f6f2f979f32a138eb89.sample
+[  87% ] savepack | 正在保存文件：res://assets/audio/sfx/bomb_hold.wav.import
+[  88% ] savepack | 正在保存文件：res://.godot/imported/blast_normal.wav-a41904ff2d855119ea52ec8563b297c0.sample
+[  88% ] savepack | 正在保存文件：res://assets/audio/sfx/blast_normal.wav.import
+[  89% ] savepack | 正在保存文件：res://.godot/imported/blast_heal_double.wav-a4e1ffab54e17426fbe595758ec8ed39.sample
+[  89% ] savepack | 正在保存文件：res://assets/audio/sfx/blast_heal_double.wav.import
+[  90% ] savepack | 正在保存文件：res://.godot/imported/blast_heal.wav-e610bd8a9bdfb11d0553120641aed319.sample
+[  90% ] savepack | 正在保存文件：res://assets/audio/sfx/blast_heal.wav.import
+[  90% ] savepack | 正在保存文件：res://.godot/imported/blast_double.wav-4fbb50a7b8b2d95b08af081fdad64db3.sample
+[  90% ] savepack | 正在保存文件：res://assets/audio/sfx/blast_double.wav.import
+[  91% ] savepack | 正在保存文件：res://.godot/imported/after_hours.ogg-5c9fdd687517ae4736b4b315f5a5b721.oggvorbisstr
+[  91% ] savepack | 正在保存文件：res://assets/audio/music/after_hours.ogg.import
+[  92% ] savepack | 正在保存文件：res://scripts/rules/match_state.gdc
+[  92% ] savepack | 正在保存文件：res://scripts/rules/seat_ring.gdc
+[  93% ] savepack | 正在保存文件：res://scripts/ui/discard_minigame.gdc
+[  94% ] savepack | 正在保存文件：res://scripts/ui/main_menu.gdc
+[  94% ] savepack | 正在保存文件：res://scripts/ui/mobile_layout.gdc
+[  95% ] savepack | 正在保存文件：res://scripts/ui/pause_menu.gdc
+[  96% ] savepack | 正在保存文件：res://scripts/ui/table_view.gdc
+[  96% ] savepack | 正在保存文件：res://scripts/ui/workshop_skin.gdc
+[  97% ] savepack | 正在保存文件：res://.godot/imported/icon.svg-218a8f2b3041327d8a5756f3a245f83b.ctex
+[  97% ] savepack | 正在保存文件：res://icon.svg.import
+[  98% ] savepack | 正在保存文件：res://.godot/exported/133200997/export-19246414aa9fb561ced4b8dce477acec-default_bus_layout.res
+[  98% ] savepack | 正在保存文件：res://resources/items/magic_glove.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/inspect_bomb.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/increase_steps.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/hold_position.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/heal_blast.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/double_damage.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/deflect_blast.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/chip_clip.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/block_recovery.tres.remap
+[  98% ] savepack | 正在保存文件：res://scripts/rules/match_rules.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/rules/landlord_selection.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/rules/item_rules.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/rules/bomb_rules.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/npc/npc_policy.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/match/table_stage.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/match/match_controller.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/match/match_audio.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/match/item_performance.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/match/casino_table.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/data/match_config.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/data/item_definition.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/data/challenge_session.gd.remap
+[  98% ] savepack | 正在保存文件：res://scenes/ui/table_view.tscn.remap
+[  98% ] savepack | 正在保存文件：res://scenes/ui/main_menu.tscn.remap
+[  98% ] savepack | 正在保存文件：res://scenes/match/table_stage.tscn.remap
+[  98% ] savepack | 正在保存文件：res://scenes/match/match.tscn.remap
+[  98% ] savepack | 正在保存文件：res://resources/match/workshop_wood.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/match/workshop_felt.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/match/prototype_match.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/water_bottle.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/ward.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/small_pot.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/sleeping_pill.tres.remap
+[  98% ] savepack | 正在保存文件：res://resources/items/reverse_direction.tres.remap
+[  98% ] savepack | 正在保存文件：res://scripts/rules/match_state.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/rules/seat_ring.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/ui/discard_minigame.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/ui/main_menu.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/ui/mobile_layout.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/ui/pause_menu.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/ui/table_view.gd.remap
+[  98% ] savepack | 正在保存文件：res://scripts/ui/workshop_skin.gd.remap
+[  98% ] savepack | 正在保存文件：res://default_bus_layout.tres.remap
+[  98% ] savepack | 正在保存文件：res://.godot/global_script_class_cache.cfg
+[  98% ] savepack | 正在保存文件：res://icon.svg
+[  98% ] savepack | 正在保存文件：res://.godot/uid_cache.bin
+[  98% ] savepack | 正在保存文件：res://project.binary
+[ DONE ] savepack
+
+[  33% ] export | Extracting and configuring Xcode project
+Static framework: libgodot.ios.release.xcframework
+Unzipping...
+READ: data.pck
+READ: godot_apple_embedded/
+READ: godot_apple_embedded/export_options.plist
+ADDING: BombThrow/export_options.plist size: 465
+READ: godot_apple_embedded/godot_apple_embedded-Info.plist
+ADDING: BombThrow/BombThrow-Info.plist size: 2271
+READ: godot_apple_embedded/godot_apple_embedded.entitlements
+ADDING: BombThrow/BombThrow.entitlements size: 190
+READ: godot_apple_embedded/Launch Screen.storyboard
+WARNING: Property not found: application/boot_splash/fullsize
+   at: get_setting_with_override_and_custom_features (core/config/project_settings.cpp:409)
+ADDING: BombThrow/Launch Screen.storyboard size: 3025
+READ: godot_apple_embedded/dummy.cpp
+ADDING: BombThrow/dummy.cpp size: 2493
+READ: godot_apple_embedded/dummy.h
+ADDING: BombThrow/dummy.h size: 2285
+READ: godot_apple_embedded/dummy.swift
+ADDING: BombThrow/dummy.swift size: 2252
+READ: godot_apple_embedded/dylibs/
+READ: godot_apple_embedded/dylibs/empty
+ADDING: BombThrow/dylibs/empty size: 42
+Creating ../dist/ios/BombThrow/dylibs
+READ: godot_apple_embedded/en.lproj/
+READ: godot_apple_embedded/en.lproj/InfoPlist.strings
+ADDING: BombThrow/en.lproj/InfoPlist.strings size: 44
+Creating ../dist/ios/BombThrow/en.lproj
+READ: godot_apple_embedded/Images.xcassets/
+READ: godot_apple_embedded/Images.xcassets/SplashImage.imageset/
+READ: godot_apple_embedded/Images.xcassets/SplashImage.imageset/Contents.json
+ADDING: BombThrow/Images.xcassets/SplashImage.imageset/Contents.json size: 343
+Creating ../dist/ios/BombThrow/Images.xcassets/SplashImage.imageset
+READ: godot_apple_embedded/Images.xcassets/SplashImage.imageset/splash@2x.png
+ADDING: BombThrow/Images.xcassets/SplashImage.imageset/splash@2x.png size: 14701
+READ: godot_apple_embedded/Images.xcassets/SplashImage.imageset/splash@3x.png
+ADDING: BombThrow/Images.xcassets/SplashImage.imageset/splash@3x.png size: 14701
+READ: godot_apple_embedded.xcodeproj/
+READ: godot_apple_embedded.xcodeproj/project.pbxproj
+ADDING: BombThrow.xcodeproj/project.pbxproj size: 16046
+Creating ../dist/ios/BombThrow.xcodeproj
+READ: godot_apple_embedded.xcodeproj/project.xcworkspace/
+READ: godot_apple_embedded.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+ADDING: BombThrow.xcodeproj/project.xcworkspace/contents.xcworkspacedata size: 155
+Creating ../dist/ios/BombThrow.xcodeproj/project.xcworkspace
+READ: godot_apple_embedded.xcodeproj/xcshareddata/
+READ: godot_apple_embedded.xcodeproj/xcshareddata/xcschemes/
+READ: godot_apple_embedded.xcodeproj/xcshareddata/xcschemes/godot_apple_embedded.xcscheme
+ADDING: BombThrow.xcodeproj/xcshareddata/xcschemes/BombThrow.xcscheme size: 3456
+Creating ../dist/ios/BombThrow.xcodeproj/xcshareddata/xcschemes
+READ: libgodot_camera.ios.debug.xcframework/
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64_x86_64-simulator/
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64_x86_64-simulator/empty
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64_x86_64-simulator/libgodot_camera.a
+READ: libgodot_camera.ios.debug.xcframework/Info.plist
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64/
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64/empty
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64/libgodot_camera.a
+READ: libgodot_camera.ios.release.xcframework/
+READ: libgodot_camera.ios.release.xcframework/Info.plist
+READ: libgodot_camera.ios.release.xcframework/ios-arm64/
+READ: libgodot_camera.ios.release.xcframework/ios-arm64/empty
+READ: libgodot_camera.ios.release.xcframework/ios-arm64/libgodot_camera.a
+READ: libgodot_camera.ios.release.xcframework/ios-arm64_x86_64-simulator/
+READ: libgodot_camera.ios.release.xcframework/ios-arm64_x86_64-simulator/empty
+READ: libgodot_camera.ios.release.xcframework/ios-arm64_x86_64-simulator/libgodot_camera.a
+READ: libgodot_camera.visionos.debug.xcframework/
+READ: libgodot_camera.visionos.debug.xcframework/Info.plist
+ADDING: libgodot_camera.visionos.debug.xcframework/Info.plist size: 1011
+Creating ../dist/ios/libgodot_camera.visionos.debug.xcframework
+READ: libgodot_camera.visionos.debug.xcframework/xros-arm64-simulator/
+READ: libgodot_camera.visionos.debug.xcframework/xros-arm64-simulator/empty
+ADDING: libgodot_camera.visionos.debug.xcframework/xros-arm64-simulator/empty size: 42
+Creating ../dist/ios/libgodot_camera.visionos.debug.xcframework/xros-arm64-simulator
+READ: libgodot_camera.visionos.debug.xcframework/xros-arm64/
+READ: libgodot_camera.visionos.debug.xcframework/xros-arm64/empty
+ADDING: libgodot_camera.visionos.debug.xcframework/xros-arm64/empty size: 42
+Creating ../dist/ios/libgodot_camera.visionos.debug.xcframework/xros-arm64
+READ: libgodot_camera.visionos.release.xcframework/
+READ: libgodot_camera.visionos.release.xcframework/xros-arm64-simulator/
+READ: libgodot_camera.visionos.release.xcframework/xros-arm64-simulator/empty
+ADDING: libgodot_camera.visionos.release.xcframework/xros-arm64-simulator/empty size: 42
+Creating ../dist/ios/libgodot_camera.visionos.release.xcframework/xros-arm64-simulator
+READ: libgodot_camera.visionos.release.xcframework/xros-arm64/
+READ: libgodot_camera.visionos.release.xcframework/xros-arm64/empty
+ADDING: libgodot_camera.visionos.release.xcframework/xros-arm64/empty size: 42
+Creating ../dist/ios/libgodot_camera.visionos.release.xcframework/xros-arm64
+READ: libgodot_camera.visionos.release.xcframework/Info.plist
+ADDING: libgodot_camera.visionos.release.xcframework/Info.plist size: 1011
+READ: libgodot.ios.debug.xcframework/
+READ: libgodot.ios.debug.xcframework/Info.plist
+READ: libgodot.ios.debug.xcframework/ios-arm64_x86_64-simulator/
+READ: libgodot.ios.debug.xcframework/ios-arm64_x86_64-simulator/empty
+READ: libgodot.ios.debug.xcframework/ios-arm64_x86_64-simulator/libgodot.a
+READ: libgodot.ios.debug.xcframework/ios-arm64/
+READ: libgodot.ios.debug.xcframework/ios-arm64/empty
+READ: libgodot.ios.debug.xcframework/ios-arm64/libgodot.a
+READ: libgodot.ios.release.xcframework/
+READ: libgodot.ios.release.xcframework/Info.plist
+ADDING: BombThrow.xcframework/Info.plist size: 1028
+Creating ../dist/ios/BombThrow.xcframework
+READ: libgodot.ios.release.xcframework/ios-arm64/
+READ: libgodot.ios.release.xcframework/ios-arm64/empty
+READ: libgodot.ios.release.xcframework/ios-arm64/libgodot.a
+ADDING: BombThrow.xcframework/ios-arm64/libgodot.a size: 188414224
+Creating ../dist/ios/BombThrow.xcframework/ios-arm64
+READ: libgodot.ios.release.xcframework/ios-arm64_x86_64-simulator/
+READ: libgodot.ios.release.xcframework/ios-arm64_x86_64-simulator/empty
+READ: libgodot.ios.release.xcframework/ios-arm64_x86_64-simulator/libgodot.a
+ADDING: BombThrow.xcframework/ios-arm64_x86_64-simulator/libgodot.a size: 174275960
+Creating ../dist/ios/BombThrow.xcframework/ios-arm64_x86_64-simulator
+READ: MoltenVK.xcframework/
+READ: MoltenVK.xcframework/ios-arm64/
+READ: MoltenVK.xcframework/ios-arm64/libMoltenVK.a
+ADDING: MoltenVK.xcframework/ios-arm64/libMoltenVK.a size: 6917632
+Creating ../dist/ios/MoltenVK.xcframework/ios-arm64
+READ: MoltenVK.xcframework/ios-arm64_x86_64-simulator/
+READ: MoltenVK.xcframework/ios-arm64_x86_64-simulator/libMoltenVK.a
+ADDING: MoltenVK.xcframework/ios-arm64_x86_64-simulator/libMoltenVK.a size: 13712744
+Creating ../dist/ios/MoltenVK.xcframework/ios-arm64_x86_64-simulator
+READ: MoltenVK.xcframework/Info.plist
+ADDING: MoltenVK.xcframework/Info.plist size: 3177
+READ: PrivacyInfo.xcprivacy
+ADDING: PrivacyInfo.xcprivacy size: 990
+Exporting launch screen storyboard
+Exporting additional assets
+WARNING: Xcode 构建: .ipa 只能在 macOS 上构建。正在离开 Xcode 项目，未构建包。
+   at: add_message (./editor/export/editor_export_platform.h:267)
+[ DONE ] export
+
+WARNING: Project export for preset "iOS" completed with warnings.
+   at: _fs_changed (editor/editor_node.cpp:1422)

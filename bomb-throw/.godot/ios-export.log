@@ -1,0 +1,19 @@
+Godot Engine v4.7.1.stable.mono.official.a13da4feb - https://godotengine.org
+
+Could not find version of build tools that matches Target SDK, using 35.0.0
+[   0% ] first_scan_filesystem | Started 项目初始化 (5 steps)
+[   0% ] first_scan_filesystem | 正在扫描文件结构……
+[  16% ] first_scan_filesystem | 正在加载全局类名……
+[  33% ] first_scan_filesystem | 正在校验 GDExtension……
+[  50% ] first_scan_filesystem | 正在创建自动加载脚本……
+[  66% ] first_scan_filesystem | 正在初始化插件……
+MCP | plugin disabled in headless mode
+[  83% ] first_scan_filesystem | 正在启动文件扫描……
+[ DONE ] first_scan_filesystem
+
+ERROR: Cannot export project with preset "iOS" due to configuration errors:
+使用 C#/.NET 时向 Apple Embedded 平台导出是实验性的，并且需要 macOS。
+
+   at: _fs_changed (editor/editor_node.cpp:1401)
+ERROR: Project export for preset "iOS" failed.
+   at: _fs_changed (editor/editor_node.cpp:1417)
