@@ -1,0 +1,14 @@
+[gd_resource type="Resource" format=3 uid="uid://csl4mw2sv3gbn"]
+
+[ext_resource type="Script" uid="uid://bx7a2rsl5345v" path="res://scripts/data/item_definition.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://7ucrt2a36vc3" path="res://assets/sprites/items/heal_blast.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"heal_blast"
+label = "反转牌"
+token = "J"
+icon = ExtResource("2")
+description = "本回合若爆炸，被炸弹命中的人会回血。"
+detailed_description = "一般回复 1 点，和印章一起用则回复 2 点，最多回到生命上限。假死的人也能回血。爆炸照常结束这一轮，每回合限用一次。"
+color = Color(0.64, 0.89, 0.52, 1)

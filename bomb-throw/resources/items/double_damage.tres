@@ -1,0 +1,14 @@
+[gd_resource type="Resource" format=3 uid="uid://dnr4nw8dp5ltl"]
+
+[ext_resource type="Script" uid="uid://bx7a2rsl5345v" path="res://scripts/data/item_definition.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://dj7ejamvq5kgo" path="res://assets/sprites/items/double_damage.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"double_damage"
+label = "印章"
+token = "F"
+icon = ExtResource("2")
+description = "每用一枚印章，本回合的爆炸伤害或回血量再翻一倍。"
+detailed_description = "同一回合可叠加，一枚 ×2，两枚 ×4，三枚 ×8。搭配反转牌时增加回血量，最多回到生命上限。回合结束后倍率重置。"
+color = Color(0.98, 0.53, 0.48, 1)

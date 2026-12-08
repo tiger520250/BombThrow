@@ -1,0 +1,14 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_definition.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/items/chip_clip.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"chip_clip"
+label = "筹码夹"
+token = "N"
+icon = ExtResource("2")
+description = "别人持弹时，把一件普通道具送到另一席的空格。"
+detailed_description = "有队友时，队友也要空手未持弹。没有存活队友时，按传弹方向送给第一位有空格的对手。成功后消耗筹码夹。"
+color = Color(0.63, 0.82, 0.69, 1)

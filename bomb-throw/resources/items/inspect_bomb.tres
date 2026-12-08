@@ -1,0 +1,14 @@
+[gd_resource type="Resource" format=3 uid="uid://8a3w2rmhmj55"]
+
+[ext_resource type="Script" uid="uid://bx7a2rsl5345v" path="res://scripts/data/item_definition.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://ba7iapkmaw6es" path="res://assets/sprites/items/inspect_bomb.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"inspect_bomb"
+label = "放大镜"
+token = "E"
+icon = ExtResource("2")
+description = "私下查看这枚炸弹在本回合结束时爆炸的概率。"
+detailed_description = "定时炸弹若本回合该爆且没有水瓶保护，读数为 100%，其他情况为 0%。概率炸弹显示本回合实际概率。读数只给实际使用者，并在本回合结束后清除。"
+color = Color(0.9, 0.57, 0.69, 1)

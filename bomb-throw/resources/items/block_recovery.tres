@@ -1,0 +1,14 @@
+[gd_resource type="Resource" format=3 uid="uid://mqe0cdgcmvkf"]
+
+[ext_resource type="Script" uid="uid://bx7a2rsl5345v" path="res://scripts/data/item_definition.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://b8eds0b1wxueg" path="res://assets/sprites/items/block_recovery.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"block_recovery"
+label = "黑色药水"
+token = "K"
+icon = ExtResource("2")
+description = "若这回合有人出局，存活者下轮开场时拿不到出局回血。"
+detailed_description = "这回合发生出局且对局仍在继续时，才取消下一轮的开场回血。它不影响反转牌当场回复的生命。每回合限用一次。"
+color = Color(0.72, 0.65, 0.74, 1)

@@ -1,0 +1,173 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://resources/match/workshop_wood.tres" id="1"]
+[ext_resource type="Shader" path="res://resources/match/workshop_glass.gdshader" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="Iron"]
+albedo_color = Color(0.145, 0.173, 0.16, 1)
+metallic = 0.27
+roughness = 0.78
+
+[sub_resource type="StandardMaterial3D" id="Brass"]
+albedo_color = Color(0.51, 0.37, 0.19, 1)
+metallic = 0.38
+roughness = 0.58
+
+[sub_resource type="StandardMaterial3D" id="Paper"]
+albedo_color = Color(0.62, 0.53, 0.38, 1)
+roughness = 0.98
+
+[sub_resource type="ShaderMaterial" id="AmberGlass"]
+shader = ExtResource("2")
+shader_parameter/glass = Color(0.23, 0.12, 0.057, 1)
+shader_parameter/lamp = Color(0.72, 0.47, 0.20, 1)
+shader_parameter/flutes = 42.0
+shader_parameter/rain = 0.0
+
+[sub_resource type="BoxMesh" id="UnitBox"]
+
+[sub_resource type="CylinderMesh" id="Bar"]
+top_radius = 0.019
+bottom_radius = 0.019
+height = 1.01
+radial_segments = 8
+rings = 0
+material = SubResource("Brass")
+
+[node name="CashiersWindow" type="Node3D"]
+
+[node name="Recess" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, 0)
+scale = Vector3(2.13, 1.61, 0.13)
+mesh = SubResource("UnitBox")
+material_override = SubResource("Iron")
+
+[node name="RibbedTransom" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.12, 0.087)
+scale = Vector3(1.96, 1.08, 0.025)
+mesh = SubResource("UnitBox")
+material_override = SubResource("AmberGlass")
+
+[node name="LeftJamb" type="MeshInstance3D" parent="."]
+position = Vector3(-1.03, 0, 0.18)
+scale = Vector3(0.11, 1.57, 0.33)
+mesh = SubResource("UnitBox")
+material_override = ExtResource("1")
+
+[node name="LeftBead" type="MeshInstance3D" parent="."]
+position = Vector3(-1.058, 0.04, 0.35)
+scale = Vector3(0.024, 1.43, 0.02)
+mesh = SubResource("UnitBox")
+material_override = SubResource("Brass")
+
+[node name="RightJamb" type="MeshInstance3D" parent="."]
+position = Vector3(1.03, 0, 0.18)
+scale = Vector3(0.11, 1.57, 0.33)
+mesh = SubResource("UnitBox")
+material_override = ExtResource("1")
+
+[node name="RightBead" type="MeshInstance3D" parent="."]
+position = Vector3(1.058, 0.04, 0.35)
+scale = Vector3(0.024, 1.43, 0.02)
+mesh = SubResource("UnitBox")
+material_override = SubResource("Brass")
+
+[node name="Cornice" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.795, 0.18)
+scale = Vector3(2.22, 0.13, 0.43)
+mesh = SubResource("UnitBox")
+material_override = ExtResource("1")
+
+[node name="CorniceLip" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.75, 0.39)
+scale = Vector3(2.19, 0.026, 0.025)
+mesh = SubResource("UnitBox")
+material_override = SubResource("Brass")
+
+[node name="LowerPanel" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.62, 0.19)
+scale = Vector3(2.08, 0.28, 0.23)
+mesh = SubResource("UnitBox")
+material_override = ExtResource("1")
+
+[node name="PayoutLedge" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.44, 0.26)
+scale = Vector3(2.23, 0.077, 0.59)
+mesh = SubResource("UnitBox")
+material_override = ExtResource("1")
+
+[node name="LedgeNose" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.425, 0.548)
+scale = Vector3(2.16, 0.025, 0.032)
+mesh = SubResource("UnitBox")
+material_override = SubResource("Brass")
+
+[node name="TransomRail" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.4, 0.25)
+scale = Vector3(2, 0.034, 0.034)
+mesh = SubResource("UnitBox")
+material_override = SubResource("Brass")
+
+[node name="Grille1" type="MeshInstance3D" parent="."]
+position = Vector3(-0.759, 0.18, 0.235)
+mesh = SubResource("Bar")
+
+[node name="Grille2" type="MeshInstance3D" parent="."]
+position = Vector3(-0.506, 0.18, 0.235)
+mesh = SubResource("Bar")
+
+[node name="Grille3" type="MeshInstance3D" parent="."]
+position = Vector3(-0.253, 0.18, 0.235)
+mesh = SubResource("Bar")
+
+[node name="Grille4" type="MeshInstance3D" parent="."]
+position = Vector3(0.000, 0.18, 0.235)
+mesh = SubResource("Bar")
+
+[node name="Grille5" type="MeshInstance3D" parent="."]
+position = Vector3(0.253, 0.18, 0.235)
+mesh = SubResource("Bar")
+
+[node name="Grille6" type="MeshInstance3D" parent="."]
+position = Vector3(0.506, 0.18, 0.235)
+mesh = SubResource("Bar")
+
+[node name="Grille7" type="MeshInstance3D" parent="."]
+position = Vector3(0.759, 0.18, 0.235)
+mesh = SubResource("Bar")
+
+[node name="Ledger" type="MeshInstance3D" parent="."]
+position = Vector3(-0.55, -0.355, 0.36)
+scale = Vector3(0.53, 0.08, 0.3)
+rotation_degrees = Vector3(0, -8, 0)
+mesh = SubResource("UnitBox")
+material_override = SubResource("Iron")
+
+[node name="LedgerLeaves" type="MeshInstance3D" parent="."]
+position = Vector3(-0.55, -0.308, 0.36)
+scale = Vector3(0.5, 0.028, 0.276)
+rotation_degrees = Vector3(0, -8, 0)
+mesh = SubResource("UnitBox")
+material_override = SubResource("Paper")
+
+[node name="LedgerCover" type="MeshInstance3D" parent="."]
+position = Vector3(-0.55, -0.288, 0.36)
+scale = Vector3(0.53, 0.014, 0.3)
+rotation_degrees = Vector3(0, -8, 0)
+mesh = SubResource("UnitBox")
+material_override = SubResource("Iron")
+
+[node name="LedgerBand" type="MeshInstance3D" parent="."]
+position = Vector3(-0.51, -0.278, 0.36)
+scale = Vector3(0.055, 0.007, 0.305)
+rotation_degrees = Vector3(0, -8, 0)
+mesh = SubResource("UnitBox")
+material_override = SubResource("Brass")
+
+[node name="LedgeLight" type="OmniLight3D" parent="."]
+position = Vector3(0, 0.39, 0.195)
+light_color = Color(1.0, 0.67, 0.36, 1)
+light_energy = 0.55
+light_specular = 0.35
+omni_range = 1.4
+omni_attenuation = 1.05

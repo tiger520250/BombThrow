@@ -1,0 +1,14 @@
+[gd_resource type="Resource" format=3 uid="uid://bipdj4aaihf5x"]
+
+[ext_resource type="Script" uid="uid://bx7a2rsl5345v" path="res://scripts/data/item_definition.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://gfc78rdb45fm" path="res://assets/sprites/items/reverse_direction.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"reverse_direction"
+label = "方向盘"
+token = "A"
+icon = ExtResource("2")
+description = "顺时针和逆时针互换，从这次传弹开始生效。"
+detailed_description = "效果持续到这一轮结束。再用一个方向盘，传递方向就会转回来。已经出局的座位照常跳过。"
+color = Color(0.2, 0.78, 0.72, 1)

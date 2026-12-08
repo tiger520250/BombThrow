@@ -31,10 +31,12 @@ func _run() -> void:
 	_test_probability()
 	_test_water()
 	_test_blast_effects()
+	_test_stamp_stacking()
 	_test_sleep_and_theft()
 	_test_discard_rules()
 	_test_discard_routes()
 	_test_modes()
+	_test_custom_rule_pools()
 	_test_balance_actions()
 	_test_npc_strategy()
 	_test_challenge_session()
@@ -377,7 +379,7 @@ func _test_blast_effects() -> void:
 		rules.use_item(6, 0, 0, item)
 	rules._bomb._fuse = 1
 	var events: Array[Dictionary] = rules.end_turn(6, 0, 0)
-	_check(events[1].doubled and events[1].affected.size() == 2 and events[1].affected[0].delta == -2
+	_check(events[1].blast_multiplier == 2 and events[1].affected.size() == 2 and events[1].affected[0].delta == -2
 		and events[1].affected[1].delta == -2, "R17 deflection applies doubled damage to both neighbors")
 	_check(rules.snapshot().outcome == &"lost" and rules.snapshot().health == [0, 1, 0],
 		"R17 resolve both targets before deciding outcome")
@@ -398,10 +400,42 @@ func _test_blast_effects() -> void:
 		rules.use_item(6, 0, 0, item)
 	rules._bomb._fuse = 1
 	events = rules.end_turn(6, 0, 0)
-	_check(events[1].healing and events[1].doubled and events[1].affected.size() == 1
+	_check(events[1].healing and events[1].blast_multiplier == 2 and events[1].affected.size() == 1
 		and events[1].affected[0].seat == 0 and events[1].affected[0].delta == 1,
 		"R17 healing caps HP and deduplicates neighbors at two seats")
 	_check(rules.snapshot().round == 2 and not rules.snapshot().healing, "R17 healing blast still ends the round")
+
+func _test_stamp_stacking() -> void:
+	var rules := Rules.new()
+	var config := Config.new()
+	config.mode = Config.Mode.DUEL
+	config.maximum_hp = 12
+	rules.start(config, 16, 7)
+	rules._state.health.assign([12, 12])
+	rules._state.inventories[0] = [Items.DOUBLE, Items.DOUBLE, Items.DOUBLE]
+	for multiplier in [2, 4, 8]:
+		_check(not rules.use_item(16, 0, 0, Items.DOUBLE).is_empty()
+			and rules.snapshot().blast_multiplier == multiplier, "stamp stacks to ×%d" % multiplier)
+	rules._bomb._fuse = 1
+	var events := rules.end_turn(16, 0, 0)
+	_check(events[1].blast_multiplier == 8 and events[1].affected[0].delta == -8,
+		"three stamps apply eight damage")
+	_check(rules.snapshot().blast_multiplier == 1, "stamp multiplier clears after an explosion")
+	rules.start(config, 17, 7)
+	rules._state.health.assign([12, 3])
+	rules._state.inventories[0] = [Items.DOUBLE, Items.DOUBLE, Items.HEAL]
+	for item in [Items.DOUBLE, Items.HEAL, Items.DOUBLE]:
+		rules.use_item(17, 0, 0, item)
+	rules._bomb._fuse = 1
+	events = rules.end_turn(17, 0, 0)
+	_check(events[1].healing and events[1].affected[0].delta == 4, "two stamps apply four healing")
+	rules.start(config, 18, 7)
+	rules._state.inventories[0] = [Items.DOUBLE, Items.DOUBLE]
+	rules.use_item(18, 0, 0, Items.DOUBLE)
+	rules.use_item(18, 0, 0, Items.DOUBLE)
+	rules._bomb._fuse = 9
+	rules.end_turn(18, 0, 0)
+	_check(rules.snapshot().blast_multiplier == 1, "stamp multiplier clears after a safe handoff")
 
 func _test_sleep_and_theft() -> void:
 	var rules := Rules.new()
@@ -520,12 +554,47 @@ func _test_modes() -> void:
 					return item == &"" or Config.DUEL_POOL.has(item)), "R25 duel deal excludes all four banned items")
 			rules._start_round(false)
 
+func _test_custom_rule_pools() -> void:
+	var config := Config.new()
+	config.mode = Config.Mode.DUEL
+	config.maximum_hp = 3
+	config.item_pool.assign([Items.POT, Items.CLIP, Items.BLOCK, Items.REVERSE])
+	config.minimum_deal = 1
+	config.maximum_deal = 1
+	config.set_pool_item(Config.Mode.DUEL, false, Items.BLOCK, true)
+	config.set_pool_item(Config.Mode.DUEL, false, Items.POT, true)
+	config.set_pool_item(Config.Mode.DUEL, false, Items.CLIP, true)
+	config.set_pool_item(Config.Mode.DUEL, false, Items.REVERSE, true)
+	config.set_pool_item(Config.Mode.LANDLORD, false, Items.GLOVE, true)
+	config.set_pool_item(Config.Mode.LANDLORD, true, Items.GLOVE, false)
+	var copy := Config.new()
+	copy.apply_table_settings(config.table_settings())
+	copy.mode = config.mode
+	_check(copy.table_settings() == config.table_settings(), "custom cap and pools survive room synchronization")
+	_check(copy.item_enabled(Config.Mode.LANDLORD, false, Items.GLOVE, true)
+		and not copy.item_enabled(Config.Mode.LANDLORD, true, Items.GLOVE, true)
+		and not copy.item_enabled(Config.Mode.TEAM, false, Items.REVERSE, true), "pools are independent by phase and role")
+	var rules := Rules.new()
+	rules.start(copy, 22, 31)
+	_check(rules.snapshot().health == [3, 3] and rules.snapshot().health_limits == [3, 3], "custom cap clamps starting health and reaches the HUD")
+	_check(rules._round_pool(0).has(Items.BLOCK) and rules._round_pool(1).has(Items.REVERSE), "duel deals previously banned items")
+	rules._write_slot(0, 0, Items.BLOCK)
+	_check(not rules.use_item(22, 0, 0, Items.BLOCK).is_empty(), "custom potion works from an ordinary duel slot")
+	rules._write_slot(0, 0, Items.POT)
+	rules._write_slot(0, 1, Items.REVERSE)
+	_check(rules.gift_item(22, 0, 0, Items.POT, 1).get("target") == 1, "duel pot can gift to its only other seat")
+	rules._write_slot(1, 0, Items.CLIP)
+	rules._write_slot(1, 1, Items.REVERSE)
+	_check(rules.gift_item(22, 0, 1, Items.CLIP, 1).get("target") == 0, "duel clip can gift while the other seat holds")
+	rules._state.health.assign([2, 3])
+	rules._start_round(true)
+	_check(rules.snapshot().health == [3, 3], "round recovery obeys the configured cap")
+
 func _test_balance_actions() -> void:
 	var config := Config.new()
 	config.timed_only = true
 	config.minimum_deal = 0
 	config.maximum_deal = 0
-	config.chip_clip_enabled = true
 	var rules := Rules.new()
 	rules.start(config, 11, 31)
 	rules._write_slot(1, 0, Items.CLIP)
@@ -539,7 +608,7 @@ func _test_balance_actions() -> void:
 	rules._write_slot(2, 0, Items.WARD)
 	_check(not rules.place_ward(11, 0, 1).is_empty() and rules.place_ward(11, 0, 2).is_empty(),
 		"only one seat can place a ward in a turn")
-	rules._state.doubled = true
+	rules._state.blast_multiplier = 2
 	rules._bomb._fuse = 1
 	var events := rules.end_turn(11, 0, 0)
 	_check(events[1].affected[0].delta == -1 and events[1].affected[0].warded and not rules.snapshot().wards.has(true),
@@ -597,22 +666,24 @@ func _test_mode_menu() -> void:
 				if arg.begins_with("--home-capture="):
 					root.get_texture().get_image().save_png(arg.trim_prefix("--home-capture="))
 		menu._mode_buttons[mode].pressed.emit()
-		_check(menu._bomb_buttons.size() == 3 and menu._bomb_selection == Config.BombSelection.MIXED,
+		menu._settings_button.pressed.emit()
+		_check(menu._rule_panel.bombs.item_count == 3 and menu._rule_panel.draft.bomb_selection == Config.BombSelection.MIXED,
 			"R22 each mode opens a configuration screen with three bomb choices")
 		var expected_seats: Array = [[0, 1, 2, 3], [0, 1, 3], [0, 2]][mode]
 		for seat in range(4):
 			for index in Rules.SLOT_COUNT:
 				var cell: Node3D = menu._stage._cells[seat][index]
 				_check(cell.visible == expected_seats.has(seat), "R22 preview only shows the chosen mode's slots")
-		menu._bomb_buttons[Config.BombSelection.TIMED].pressed.emit()
+		menu._rule_panel.bombs.item_selected.emit(Config.BombSelection.TIMED)
 		var material := menu._stage._preview_bomb.material_override as ShaderMaterial
 		_check(material.get_shader_parameter("art") == menu._stage.TIMED_TEXTURE, "R22 timed preview uses the clock art")
-		menu._bomb_buttons[Config.BombSelection.CHANCE].pressed.emit()
+		menu._rule_panel.bombs.item_selected.emit(Config.BombSelection.CHANCE)
 		_check(material.get_shader_parameter("art") == menu._stage.CHANCE_TEXTURE, "R22 chance preview uses the dice art")
-		_check(not menu._bomb_buttons[Config.BombSelection.MIXED].button_pressed
-			and not menu._bomb_buttons[Config.BombSelection.TIMED].button_pressed
-			and menu._bomb_buttons[Config.BombSelection.CHANCE].button_pressed,
-			"R22 only the active bomb selection is pressed")
+		_check(menu._rule_panel.draft.bomb_selection == Config.BombSelection.CHANCE, "selected bomb in draft")
+		menu._rule_panel.numbers.maximum_deal.value = 2
+		_check(menu._rule_panel.draft.minimum_deal == 2, "deal bounds stay ordered")
+		menu._rule_panel.dismissed.emit()
+		_check(menu._solo_config.bomb_selection == Config.BombSelection.MIXED and menu._solo_config.minimum_deal == 3, "cancel preserves rules")
 		_check(menu._start_button.theme_type_variation == &"MenuPrimary"
 			and menu._start_button.custom_minimum_size.y > menu._back_button.custom_minimum_size.y,
 			"start is the primary control in the configuration")
@@ -632,7 +703,9 @@ func _test_mode_menu() -> void:
 		_check(not menu._stage._cells[0][0].visible and material.get_shader_parameter("art") == menu._stage.TIMED_TEXTURE,
 			"R22 returning home clears the seats and resets the display bomb")
 		menu._mode_buttons[mode].pressed.emit()
-		menu._bomb_buttons[Config.BombSelection.CHANCE].pressed.emit()
+		menu._settings_button.pressed.emit()
+		menu._rule_panel.bombs.item_selected.emit(Config.BombSelection.CHANCE)
+		menu._rule_panel.applied.emit(menu._rule_panel.draft)
 		menu._personality_button.pressed.emit()
 		_check(menu._trait_tabs.size() == 3 - mode and menu._trait_sliders.size() == 4,
 			"NPC settings show one tab per opponent and four parameters")
@@ -650,8 +723,10 @@ func _test_mode_menu() -> void:
 				if arg.begins_with("--npc-capture="):
 					root.get_texture().get_image().save_png(arg.trim_prefix("--npc-capture="))
 		menu._close_traits()
-		menu._bomb_buttons[Config.BombSelection.TIMED].pressed.emit()
-		menu._bomb_buttons[Config.BombSelection.CHANCE].pressed.emit()
+		menu._settings_button.pressed.emit()
+		menu._rule_panel.bombs.item_selected.emit(Config.BombSelection.TIMED)
+		menu._rule_panel.bombs.item_selected.emit(Config.BombSelection.CHANCE)
+		menu._rule_panel.applied.emit(menu._rule_panel.draft)
 		var preview: Array[Vector4i] = menu._traits.duplicate()
 		menu._start_button.pressed.emit()
 		_check(not menu._music.playing, "menu soundtrack stops before match music takes over")
@@ -1059,6 +1134,8 @@ func _test_main_scene() -> void:
 				_click_table(match_scene, Vector2i(0, 0))
 				_check(not view._selection.visible, "R21 settlement ignores table clicks")
 			while match_scene._locked:
+				if is_instance_valid(view._mode_banner):
+					view._notice_button.pressed.emit()
 				await process_frame
 		_check(match_scene._snapshot.outcome == expected, "R15 normal UI flow ends in %s (seed %d)" % [expected, seed])
 		if expected == &"won":
@@ -1599,10 +1676,9 @@ func _test_npc_strategy() -> void:
 		_check(not used.is_empty(), "each step selected by the search is legal on the live table")
 		used_count += 1
 		action = Npc.choose(rules.snapshot(), 100, passive)
-	_check(used_count == 3 and action.is_empty() and rules.snapshot().landing == 0 and rules.snapshot().doubled,
+	_check(used_count == 3 and action.is_empty() and rules.snapshot().landing == 0 and rules.snapshot().blast_multiplier == 2,
 		"the NPC can use two separate boosts and a stamp to reach and finish a vulnerable opponent")
 
-	config.chip_clip_enabled = true
 	config.item_pool = []
 	rules.start(config, 1, 47)
 	rules._state.health[3] = 2
