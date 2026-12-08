@@ -1,0 +1,15 @@
+[gd_resource type="Resource" format=3 uid="uid://s13b2aiv43qf"]
+
+[ext_resource type="Script" uid="uid://bx7a2rsl5345v" path="res://scripts/data/item_definition.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://brr2liymjnspv" path="res://assets/sprites/items/deflect_blast.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"deflect_blast"
+label = "偏转器"
+token = "G"
+icon = ExtResource("2")
+description = "若炸弹爆炸，最后接弹的人免于本次效果，爆炸改为作用于他左右最近的存活者。"
+detailed_description = "炸弹照常传递。例如最后接弹的是对手 2，爆炸就会波及他左边的对手 1 和右边的对手 3。
+找邻座时跳过出局者。左右找到同一人时只算一次。用了反转牌，就改为给这两侧的目标回血。每回合限用一次。"
+color = Color(0.72, 0.7, 0.97, 1)

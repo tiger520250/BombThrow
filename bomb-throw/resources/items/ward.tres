@@ -1,0 +1,14 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_definition.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/items/ward.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"ward"
+label = "护符"
+token = "L"
+icon = ExtResource("2")
+description = "别人持弹时提前布置，抵消自己受到的 1 点爆炸伤害。"
+detailed_description = "每回合全桌只能布置一枚。护符持续到当前炸弹爆炸，手套只能摧毁还在格里的护符。"
+color = Color(0.63, 0.82, 0.69, 1)

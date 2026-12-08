@@ -1,0 +1,561 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://resources/match/workshop_wood.tres" id="1"]
+[ext_resource type="Shader" path="res://resources/match/workshop_surface.gdshader" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="Iron"]
+albedo_color = Color(0.15, 0.18, 0.17, 1)
+metallic = 0.35
+roughness = 0.83
+
+[sub_resource type="StandardMaterial3D" id="Steel"]
+albedo_color = Color(0.33, 0.36, 0.32, 1)
+metallic = 0.46
+roughness = 0.65
+
+[sub_resource type="StandardMaterial3D" id="Brass"]
+albedo_color = Color(0.51, 0.33, 0.15, 1)
+metallic = 0.52
+roughness = 0.66
+
+[sub_resource type="StandardMaterial3D" id="Porcelain"]
+albedo_color = Color(0.58, 0.57, 0.47, 1)
+metallic = 0
+roughness = 0.88
+
+[sub_resource type="StandardMaterial3D" id="Glass"]
+albedo_color = Color(0.15, 0.29, 0.28, 1)
+metallic = 0.18
+roughness = 0.4
+emission_enabled = true
+emission = Color(0.095, 0.21, 0.2, 1)
+emission_energy_multiplier = 0.55
+
+[sub_resource type="StandardMaterial3D" id="Pilot"]
+albedo_color = Color(0.66, 0.29, 0.10, 1)
+metallic = 0
+roughness = 0.53
+emission_enabled = true
+emission = Color(0.95, 0.29, 0.08, 1)
+emission_energy_multiplier = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Gauge"]
+albedo_color = Color(0.53, 0.45, 0.30, 1)
+metallic = 0
+roughness = 0.78
+
+[sub_resource type="ShaderMaterial" id="CabinetEnamel"]
+shader = ExtResource("2")
+shader_parameter/base_color = Color(0.26, 0.29, 0.21, 1)
+shader_parameter/wear_color = Color(0.43, 0.38, 0.27, 1)
+shader_parameter/grain_scale = Vector2(84, 68)
+shader_parameter/grain_strength = 0.26
+shader_parameter/streak_strength = 0.05
+shader_parameter/edge_wear = 0.15
+
+[sub_resource type="BoxMesh" id="Box"]
+
+[sub_resource type="CylinderMesh" id="Pipe"]
+top_radius = 0.5
+bottom_radius = 0.5
+height = 1.0
+radial_segments = 16
+rings = 0
+
+[sub_resource type="CylinderMesh" id="Tin"]
+top_radius = 0.39
+bottom_radius = 0.5
+height = 1.0
+radial_segments = 20
+rings = 0
+
+[sub_resource type="TorusMesh" id="Wheel"]
+inner_radius = 0.38
+outer_radius = 0.50
+rings = 16
+ring_segments = 12
+
+[node name="WorkshopFittings" type="Node3D"]
+
+[node name="ElectricalPanel" type="Node3D" parent="."]
+position = Vector3(-3.48, 2.53, -5.52)
+
+[node name="MountingPlate" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(0, 0, -0.055)
+scale = Vector3(1.25, 1.38, 0.1)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Housing" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(0, 0, 0.06)
+scale = Vector3(1.06, 1.17, 0.22)
+mesh = SubResource("Box")
+material_override = SubResource("CabinetEnamel")
+
+[node name="Door" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(0, 0, 0.184)
+scale = Vector3(0.98, 1.08, 0.04)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="EnamelInset" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(0, 0, 0.212)
+scale = Vector3(0.9, 1, 0.024)
+mesh = SubResource("Box")
+material_override = SubResource("CabinetEnamel")
+
+[node name="LowerHinge" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(-0.49, -0.39, 0.206)
+scale = Vector3(0.09, 0.2, 0.09)
+mesh = SubResource("Pipe")
+material_override = SubResource("Steel")
+
+[node name="UpperHinge" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(-0.49, 0.39, 0.206)
+scale = Vector3(0.09, 0.2, 0.09)
+mesh = SubResource("Pipe")
+material_override = SubResource("Steel")
+
+[node name="Latch" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(0.34, -0.09, 0.245)
+scale = Vector3(0.067, 0.23, 0.058)
+mesh = SubResource("Box")
+material_override = SubResource("Brass")
+
+[node name="Vent1" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(0, -0.21, 0.228)
+scale = Vector3(0.46, 0.028, 0.015)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Vent2" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(0, -0.272, 0.228)
+scale = Vector3(0.46, 0.028, 0.015)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Vent3" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(0, -0.33399999999999996, 0.228)
+scale = Vector3(0.46, 0.028, 0.015)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Vent4" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(0, -0.396, 0.228)
+scale = Vector3(0.46, 0.028, 0.015)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="GaugeBezel" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(-0.1, 0.25, 0.237)
+rotation_degrees = Vector3(90, 0, 0)
+scale = Vector3(0.34, 0.047, 0.34)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="GaugeFace" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(-0.1, 0.25, 0.266)
+rotation_degrees = Vector3(90, 0, 0)
+scale = Vector3(0.269, 0.014, 0.269)
+mesh = SubResource("Pipe")
+material_override = SubResource("Gauge")
+
+[node name="GaugeNeedle" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(-0.12, 0.273, 0.277)
+rotation_degrees = Vector3(0, 0, -28)
+scale = Vector3(0.018, 0.118, 0.018)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Indicator" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(0.21, 0.27, 0.242)
+rotation_degrees = Vector3(90, 0, 0)
+scale = Vector3(0.085, 0.055, 0.085)
+mesh = SubResource("Pipe")
+material_override = SubResource("Pilot")
+
+[node name="CableRiser" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(-0.21, 1.13, -0.012)
+scale = Vector3(0.085, 1.17, 0.085)
+mesh = SubResource("Pipe")
+material_override = SubResource("Steel")
+
+[node name="CableConnector" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(-0.21, 0.626, -0.012)
+scale = Vector3(0.146, 0.12, 0.146)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="OverheadConduit" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(1.64, 1.7, -0.012)
+rotation_degrees = Vector3(0, 0, 90)
+scale = Vector3(0.085, 3.7, 0.085)
+mesh = SubResource("Pipe")
+material_override = SubResource("Iron")
+
+[node name="ConduitClip1" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(0.32, 1.7, 0.029)
+scale = Vector3(0.082, 0.144, 0.05)
+mesh = SubResource("Box")
+material_override = SubResource("Steel")
+
+[node name="ConduitClip2" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(1.61, 1.7, 0.029)
+scale = Vector3(0.082, 0.144, 0.05)
+mesh = SubResource("Box")
+material_override = SubResource("Steel")
+
+[node name="ConduitClip3" type="MeshInstance3D" parent="ElectricalPanel"]
+position = Vector3(2.9, 1.7, 0.029)
+scale = Vector3(0.082, 0.144, 0.05)
+mesh = SubResource("Box")
+material_override = SubResource("Steel")
+
+[node name="Pipework" type="Node3D" parent="."]
+position = Vector3(4.8, 0, -5.4)
+
+[node name="Riser1" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0, 2.2, 0)
+scale = Vector3(0.14, 4.4, 0.14)
+mesh = SubResource("Pipe")
+material_override = SubResource("Steel")
+
+[node name="Union1_1" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0, 1.02, 0)
+scale = Vector3(0.19, 0.17, 0.19)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="Union1_2" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0, 2.21, 0)
+scale = Vector3(0.19, 0.17, 0.19)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="Union1_3" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0, 3.4, 0)
+scale = Vector3(0.19, 0.17, 0.19)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="Riser2" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0.28, 2.2, 0)
+scale = Vector3(0.14, 4.4, 0.14)
+mesh = SubResource("Pipe")
+material_override = SubResource("Iron")
+
+[node name="Union2_1" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0.28, 1.02, 0)
+scale = Vector3(0.19, 0.17, 0.19)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="Union2_2" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0.28, 2.21, 0)
+scale = Vector3(0.19, 0.17, 0.19)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="Union2_3" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0.28, 3.4, 0)
+scale = Vector3(0.19, 0.17, 0.19)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="ValveStem" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0, 2.23, 0.135)
+rotation_degrees = Vector3(90, 0, 0)
+scale = Vector3(0.13, 0.21, 0.13)
+mesh = SubResource("Pipe")
+material_override = SubResource("Steel")
+
+[node name="ValveWheel" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0, 2.23, 0.28)
+rotation_degrees = Vector3(90, 0, 0)
+scale = Vector3(0.48, 0.48, 0.48)
+mesh = SubResource("Wheel")
+material_override = SubResource("Brass")
+
+[node name="ValveSpokeHorizontal" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0, 2.23, 0.28)
+scale = Vector3(0.38, 0.036, 0.038)
+mesh = SubResource("Box")
+material_override = SubResource("Brass")
+
+[node name="ValveSpokeVertical" type="MeshInstance3D" parent="Pipework"]
+position = Vector3(0, 2.23, 0.28)
+scale = Vector3(0.036, 0.38, 0.038)
+mesh = SubResource("Box")
+material_override = SubResource("Brass")
+
+[node name="PartsShelf" type="Node3D" parent="."]
+position = Vector3(2.65, 1.8, -5.25)
+
+[node name="Shelf1" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0, 0, 0)
+scale = Vector3(2.04, 0.14, 0.75)
+mesh = SubResource("Box")
+material_override = ExtResource("1")
+
+[node name="Lip1" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0, 0.03, 0.375)
+scale = Vector3(2.04, 0.067, 0.032)
+mesh = SubResource("Box")
+material_override = SubResource("Brass")
+
+[node name="LeftBracket1" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.79, -0.2, -0.27)
+scale = Vector3(0.1, 0.37, 0.16)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="LeftBrace1" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.79, -0.13, 0.002)
+rotation_degrees = Vector3(-50, 0, 0)
+scale = Vector3(0.075, 0.37, 0.075)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="RightBracket1" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0.79, -0.2, -0.27)
+scale = Vector3(0.1, 0.37, 0.16)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="RightBrace1" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0.79, -0.13, 0.002)
+rotation_degrees = Vector3(-50, 0, 0)
+scale = Vector3(0.075, 0.37, 0.075)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Shelf2" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0, 0.87, 0)
+scale = Vector3(2.04, 0.14, 0.75)
+mesh = SubResource("Box")
+material_override = ExtResource("1")
+
+[node name="Lip2" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0, 0.9, 0.375)
+scale = Vector3(2.04, 0.067, 0.032)
+mesh = SubResource("Box")
+material_override = SubResource("Brass")
+
+[node name="LeftBracket2" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.79, 0.6699999999999999, -0.27)
+scale = Vector3(0.1, 0.37, 0.16)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="LeftBrace2" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.79, 0.74, 0.002)
+rotation_degrees = Vector3(-50, 0, 0)
+scale = Vector3(0.075, 0.37, 0.075)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="RightBracket2" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0.79, 0.6699999999999999, -0.27)
+scale = Vector3(0.1, 0.37, 0.16)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="RightBrace2" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0.79, 0.74, 0.002)
+rotation_degrees = Vector3(-50, 0, 0)
+scale = Vector3(0.075, 0.37, 0.075)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="PartsCrate" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0.47, 0.33, -0.08)
+scale = Vector3(0.71, 0.49, 0.53)
+mesh = SubResource("Box")
+material_override = ExtResource("1")
+
+[node name="CrateFace" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0.47, 0.318, 0.197)
+scale = Vector3(0.51, 0.28, 0.035)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="CratePull" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0.47, 0.347, 0.237)
+scale = Vector3(0.21, 0.058, 0.05)
+mesh = SubResource("Box")
+material_override = SubResource("Brass")
+
+[node name="PartsTin1" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.59, 0.27, 0.07)
+scale = Vector3(0.25, 0.39, 0.25)
+mesh = SubResource("Tin")
+material_override = SubResource("Steel")
+
+[node name="TinLid1" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.59, 0.465, 0.095)
+scale = Vector3(0.24, 0.041, 0.24)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="PartsTin2" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.26, 0.21, 0.09)
+scale = Vector3(0.25, 0.27, 0.25)
+mesh = SubResource("Tin")
+material_override = SubResource("CabinetEnamel")
+
+[node name="TinLid2" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.26, 0.345, 0.11499999999999999)
+scale = Vector3(0.24, 0.041, 0.24)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="PartsTin3" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.61, 1.09, -0.01)
+scale = Vector3(0.25, 0.3, 0.25)
+mesh = SubResource("Tin")
+material_override = SubResource("Steel")
+
+[node name="TinLid3" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.61, 1.24, 0.015000000000000001)
+scale = Vector3(0.24, 0.041, 0.24)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="PartsTin4" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.25, 1.16, 0.05)
+scale = Vector3(0.25, 0.43, 0.25)
+mesh = SubResource("Tin")
+material_override = SubResource("CabinetEnamel")
+
+[node name="TinLid4" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(-0.25, 1.375, 0.07500000000000001)
+scale = Vector3(0.24, 0.041, 0.24)
+mesh = SubResource("Pipe")
+material_override = SubResource("Brass")
+
+[node name="ShelfLedger" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0.42, 1.03, 0.03)
+rotation_degrees = Vector3(0, -6, 0)
+scale = Vector3(0.7, 0.16, 0.51)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="LedgerPaper" type="MeshInstance3D" parent="PartsShelf"]
+position = Vector3(0.42, 1.03, 0.046)
+rotation_degrees = Vector3(0, -6, 0)
+scale = Vector3(0.66, 0.096, 0.5)
+mesh = SubResource("Box")
+material_override = SubResource("Porcelain")
+
+[node name="Window" type="Node3D" parent="."]
+position = Vector3(-5.99, 2.86, -2.63)
+rotation_degrees = Vector3(0, 90, 0)
+
+[node name="OuterFrame" type="MeshInstance3D" parent="Window"]
+position = Vector3(0, 0, 0)
+scale = Vector3(2.15, 1.43, 0.16)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Glass" type="MeshInstance3D" parent="Window"]
+position = Vector3(0, 0, 0.092)
+scale = Vector3(1.92, 1.19, 0.027)
+mesh = SubResource("Box")
+material_override = SubResource("Glass")
+
+[node name="Mullion1" type="MeshInstance3D" parent="Window"]
+position = Vector3(-0.48, 0, 0.125)
+scale = Vector3(0.045, 1.2, 0.055)
+mesh = SubResource("Box")
+material_override = SubResource("Steel")
+
+[node name="Mullion2" type="MeshInstance3D" parent="Window"]
+position = Vector3(0, 0, 0.125)
+scale = Vector3(0.045, 1.2, 0.055)
+mesh = SubResource("Box")
+material_override = SubResource("Steel")
+
+[node name="Mullion3" type="MeshInstance3D" parent="Window"]
+position = Vector3(0.48, 0, 0.125)
+scale = Vector3(0.045, 1.2, 0.055)
+mesh = SubResource("Box")
+material_override = SubResource("Steel")
+
+[node name="Crossbar" type="MeshInstance3D" parent="Window"]
+position = Vector3(0, 0.04, 0.125)
+scale = Vector3(1.94, 0.054, 0.055)
+mesh = SubResource("Box")
+material_override = SubResource("Steel")
+
+[node name="Sill" type="MeshInstance3D" parent="Window"]
+position = Vector3(0, -0.7, 0.2)
+scale = Vector3(2.24, 0.11, 0.5)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="WallLamp" type="Node3D" parent="."]
+position = Vector3(4.15, 3.24, -5.34)
+
+[node name="Backplate" type="MeshInstance3D" parent="WallLamp"]
+position = Vector3(0, 0, -0.08)
+scale = Vector3(0.57, 0.3, 0.22)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Lens" type="MeshInstance3D" parent="WallLamp"]
+position = Vector3(0, 0, 0.048)
+scale = Vector3(0.38, 0.17, 0.077)
+mesh = SubResource("Box")
+material_override = SubResource("Pilot")
+
+[node name="Guard1" type="MeshInstance3D" parent="WallLamp"]
+position = Vector3(-0.1575, 0, 0.113)
+scale = Vector3(0.028, 0.225, 0.026)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Guard2" type="MeshInstance3D" parent="WallLamp"]
+position = Vector3(-0.0525, 0, 0.113)
+scale = Vector3(0.028, 0.225, 0.026)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Guard3" type="MeshInstance3D" parent="WallLamp"]
+position = Vector3(0.0525, 0, 0.113)
+scale = Vector3(0.028, 0.225, 0.026)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Guard4" type="MeshInstance3D" parent="WallLamp"]
+position = Vector3(0.1575, 0, 0.113)
+scale = Vector3(0.028, 0.225, 0.026)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="StorageCrate" type="Node3D" parent="."]
+position = Vector3(4.15, 0.25, -4.69)
+rotation_degrees = Vector3(0, -13, 0)
+
+[node name="Body" type="MeshInstance3D" parent="StorageCrate"]
+position = Vector3(0, 0, 0)
+scale = Vector3(1.2, 0.53, 0.77)
+mesh = SubResource("Box")
+material_override = ExtResource("1")
+
+[node name="IronBand1" type="MeshInstance3D" parent="StorageCrate"]
+position = Vector3(-0.44, 0, 0.395)
+scale = Vector3(0.085, 0.54, 0.03)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="IronBand2" type="MeshInstance3D" parent="StorageCrate"]
+position = Vector3(0.44, 0, 0.395)
+scale = Vector3(0.085, 0.54, 0.03)
+mesh = SubResource("Box")
+material_override = SubResource("Iron")
+
+[node name="Catch" type="MeshInstance3D" parent="StorageCrate"]
+position = Vector3(0, 0.08, 0.41)
+scale = Vector3(0.12, 0.095, 0.045)
+mesh = SubResource("Box")
+material_override = SubResource("Brass")
