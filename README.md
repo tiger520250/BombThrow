@@ -30,7 +30,3 @@
 三个模式都支持单人游玩和局域网联机。联机时让设备接入同一个局域网，由一人创建房间，其他玩家输入房主显示的地址加入并准备。空位可由 NPC 补齐。
 
 开局前可调整炸弹类型、道具池、生命上限和发放数量。单人模式还可以调整 NPC 的性格。
-
-## 从源码运行
-
-用 **Godot 4.7.1** 导入 [`bomb-throw/project.godot`](bomb-throw/project.godot)，按 **F5** 启动。项目使用 GDScript 和 GL Compatibility 渲染器。
