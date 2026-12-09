@@ -1,5 +1,7 @@
 extends Control
 
+signal return_to_table_requested
+
 const Config = preload("res://scripts/data/match_config.gd")
 const Challenge = preload("res://scripts/data/challenge_session.gd")
 const Stage = preload("res://scripts/match/table_stage.gd")
@@ -19,7 +21,7 @@ const TRAIT_HINTS := ["数值越高，越稳定地选择收益最高的动作。
 	"2v2 中，数值越高，越愿意救治只剩 1 点生命的队友。",
 	"数值越高，越愿意承担自伤风险，也更愿意保留放大镜。"]
 
-@onready var _stage: Stage = $Workshop
+@onready var _stage: Stage = get_node_or_null("Workshop")
 @onready var _music: AudioStreamPlayer = $Music
 @onready var _lan: LanSession = get_node("/root/LanDuel")
 var _page := VBoxContainer.new()
@@ -45,6 +47,7 @@ var _roll_random_button: Button
 var _starting := false
 var _mobile := false
 var challenge: Challenge
+var background_match: Node3D
 var departure_amount: int = -1
 var show_lan := false
 var _lan_page := false
@@ -66,10 +69,16 @@ var _lan_addresses: Label
 
 func _ready() -> void:
 	_mobile = MobileLayout.active()
-	get_node("/root/PauseMenu").set_match_active(false)
+	if background_match == null:
+		get_node("/root/PauseMenu").set_match_active(false)
+	else:
+		$Workshop.free()
+		_stage = background_match.get_node("TableStage")
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		$Shade.hide()
 	theme = WorkshopSkin.create()
 	_style_menu()
-	if DisplayServer.get_name() != "headless":
+	if background_match == null and DisplayServer.get_name() != "headless":
 		var soundtrack: AudioStreamOggVorbis = MENU_MUSIC.duplicate()
 		soundtrack.loop = true
 		_music.stream = soundtrack
@@ -99,7 +108,8 @@ func _position_mobile_menu() -> void:
 func _show_modes() -> void:
 	_lan_page = false
 	_clear_page()
-	_stage.show_menu_preview([], &"timed")
+	if background_match == null:
+		_stage.show_menu_preview([], &"timed")
 	if challenge != null:
 		_title("更换玩法", 38, WorkshopSkin.PAPER)
 	else:
@@ -111,6 +121,8 @@ func _show_modes() -> void:
 			choice.grab_focus()
 	if challenge != null:
 		_show_challenge_prize()
+		if background_match != null:
+			_secondary("返回牌桌", func() -> void: return_to_table_requested.emit(), _page)
 		_secondary("带钱离场", _cash_out, _page)
 	else:
 		if departure_amount >= 0:
@@ -359,7 +371,7 @@ func _open_rules() -> void:
 	_rule_panel.dismissed.connect(_close_rules)
 	if not _lan_page:
 		_rule_panel.bomb_preview.connect(_preview_bomb)
-	_rule_panel.open(settings, not _lan_page or _lan.hosting)
+	_rule_panel.open(settings, not _lan_page or _lan.hosting, not _lan_page)
 
 func _apply_rules(config: Config) -> void:
 	if _lan_page:
@@ -381,6 +393,8 @@ func _close_rules() -> void:
 		_settings_button.grab_focus()
 
 func _preview_bomb(selection: int) -> void:
+	if background_match != null:
+		return
 	var seats: Array[int] = [0, 1, 2, 3]
 	match _mode:
 		Config.Mode.LANDLORD:
@@ -404,7 +418,10 @@ func _start() -> void:
 	var tree := get_tree()
 	tree.root.add_child(match_scene)
 	tree.current_scene = match_scene
-	queue_free()
+	if background_match != null:
+		background_match.queue_free()
+	else:
+		queue_free()
 
 func _open_traits() -> void:
 	if _traits_overlay != null:

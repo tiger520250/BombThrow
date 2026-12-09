@@ -37,6 +37,21 @@ static func plan_event(rules: Rules, view: Dictionary, traits: Array[Vector4i], 
 			reaction = action
 	return {"holder": holder_action, "reaction": reaction}
 
+static func choose_clip_gift(rules: Rules, seat: int, traits: Vector4i, reading: int) -> Dictionary:
+	var view := rules.snapshot()
+	var state := _project(view)
+	var search := _holder_search(view, state, reading, traits)
+	var best := {}
+	var best_score := -INF
+	for action: Dictionary in search.preview.preview_holder_actions(state):
+		if action.item != Items.CLIP:
+			continue
+		var scores := _action_values(state, action, search, false)
+		if not scores.is_empty() and scores[0] > best_score:
+			best_score = scores[0]
+			best = {"slot": action.gift_slot, "target": action.recipient}
+	return best
+
 static func _choose_discard(rules: Rules, view: Dictionary, seat: int) -> Dictionary:
 	var inventory: Array = view.inventories[seat].slice(0, Rules.SLOT_COUNT)
 	if inventory.size() - inventory.count(&"") < maxi(2, view.inventory_limit - 1):
@@ -57,7 +72,7 @@ static func _choose_discard(rules: Rules, view: Dictionary, seat: int) -> Dictio
 
 static func _choose_reaction(rules: Rules, view: Dictionary, seat: int, traits: Vector4i, closing: bool) -> Dictionary:
 	if rules.can_place_ward(seat) and not view.healing and not view.protected:
-		var amount: int = view.blast_multiplier
+		var amount: int = view.blast_amount
 		var hp: int = view.health[seat]
 		var risk := _mean_risk(_risk_samples(view, -1))
 		var saves_seat := hp == amount
@@ -66,62 +81,15 @@ static func _choose_reaction(rules: Rules, view: Dictionary, seat: int, traits: 
 			health.assign(view.health)
 			if Items.blast_targets(health, view.landing, view.deflected).has(seat):
 				return {"item": Items.WARD, "seat": seat, "priority": 3.0 if saves_seat else 2.0}
-	return {} if closing else _choose_clip(rules, view, seat, traits)
-
-static func _choose_clip(rules: Rules, view: Dictionary, seat: int, traits: Vector4i) -> Dictionary:
-	var options := rules.gift_options(seat, Items.CLIP)
-	if options.is_empty():
-		return {}
-	var target := rules.gift_recipient(seat, Items.CLIP)
-	if Config.side_for(view.mode, target, view.landlord) != Config.side_for(view.mode, seat, view.landlord):
-		return {}
-	var inventory: Array = view.inventories[seat]
-	var teammate: Array = view.inventories[target]
-	var state := _project(view)
-	var preview := Rules.new()
-	preview.configure_turn_preview(view)
-	var samples := _risk_samples(view, -1)
-	var search := _forecast_context(view, seat, traits)
-	var risks := Vector3.ZERO
-	for sample in samples:
-		var safe := (1.0 - sample.x) * sample.z
-		risks += Vector3(sample.x * sample.z, safe * sample.y, safe * (1.0 - sample.y) * sample.w)
-	risks.z /= maxf(0.00001, 1.0 - risks.x - risks.y)
-	risks.y /= maxf(0.00001, 1.0 - risks.x)
-	var baseline := _forecast(state, search, risks, view.protected, _lookahead_turns(view) + 1)
-	var offered: Array[StringName] = []
-	var best: Dictionary = {}
-	var best_score := 0.0
-	for slot in options:
-		var item: StringName = inventory[slot]
-		if item in offered:
-			continue
-		offered.append(item)
-		var gifted := preview.preview_gift(state, seat, Items.CLIP, slot)
-		if gifted == null:
-			continue
-		var score := float(inventory.count(item) - 1) * 0.35 - ITEM_COST
-		if not teammate.has(item) and view.health[target] <= 2 and item in [Items.WATER, Items.WARD, Items.HEAL]:
-			score += 0.55 + traits.z / 200.0
-		score += _forecast(gifted, search, risks, view.protected, _lookahead_turns(view) + 1) - baseline
-		if score > best_score:
-			best_score = score
-			best = {"item": Items.CLIP, "seat": seat, "gift_slot": slot, "priority": 1.0}
-	return best
+	return {}
 
 static func choose(view: Dictionary, reading: int, traits: Vector4i = Config.DEFAULT_NPC_TRAITS,
 		rng: RandomNumberGenerator = null) -> Dictionary:
 	var state := _project(view)
-	var preview := Rules.new()
-	preview.configure_turn_preview(view)
-	var samples := _risk_samples(view, reading)
-	var search := _forecast_context(view, state.holder, traits)
-	search.merge({"preview": preview, "samples": samples, "living": state.living_count(), "memo": {},
-		"team_support": state.inventories[state.holder].has(Items.POT),
-		"inspection_cost": lerpf(0.55, 1.25, traits.w / 100.0), "public_risk": _mean_risk(_risk_samples(view, -1))})
+	var search := _holder_search(view, state, reading, traits)
 	var scored: Array[Dictionary] = []
 	var baseline := _pass_values(state, search, false)[0]
-	for action in preview.preview_holder_actions(state):
+	for action: Dictionary in search.preview.preview_holder_actions(state):
 		var values := _action_values(state, action, search, false)
 		if values.is_empty():
 			continue
@@ -138,6 +106,15 @@ static func choose(view: Dictionary, reading: int, traits: Vector4i = Config.DEF
 		if similar > 1 and rng.randf() < 0.65 * (1.0 - traits.x / 100.0):
 			return scored[rng.randi_range(1, similar - 1)].action
 	return scored[0].action
+
+static func _holder_search(view: Dictionary, state: State, reading: int, traits: Vector4i) -> Dictionary:
+	var search := _forecast_context(view, state.holder, traits)
+	var preview := Rules.new()
+	preview.configure_turn_preview(view)
+	search.merge({"preview": preview, "samples": _risk_samples(view, reading), "living": state.living_count(), "memo": {},
+		"team_support": state.inventories[state.holder].has(Items.POT) or state.inventories[state.holder].has(Items.CLIP),
+		"inspection_cost": lerpf(0.55, 1.25, traits.w / 100.0), "public_risk": _mean_risk(_risk_samples(view, -1))})
+	return search
 
 static func _search_turn(state: State, search: Dictionary, include_readings: bool) -> PackedFloat64Array:
 	var key := _forecast_key(state)
@@ -159,7 +136,7 @@ static func _action_values(state: State, action: Dictionary, search: Dictionary,
 	if search.living == 2 and ((effect == Items.WATER and state.sleep_pending > 0)
 			or (effect == Items.SLEEP and state.water_next)):
 		return PackedFloat64Array()
-	if effect == Items.INSPECT and (search.view.protected or search.samples.size() == 1):
+	if effect == Items.INSPECT and (include_readings or search.view.protected or search.samples.size() == 1):
 		return PackedFloat64Array()
 	var preview: Rules = search.preview
 	var branch := preview.preview_holder_action(state, action)
@@ -189,7 +166,7 @@ static func _action_cost(state: State, action: Dictionary, branch: Dictionary, s
 		if ally:
 			return cost + 0.30
 		return cost if action.stolen == Items.WARD else cost - 0.12
-	if action.item == Items.POT:
+	if action.item in [Items.POT, Items.CLIP]:
 		var gift: Dictionary = branch.gift
 		if not _ally(state, search.view, gift.target, state.holder):
 			return ITEM_COST + 0.5
@@ -207,12 +184,13 @@ static func _project(view: Dictionary) -> State:
 	state.health.assign(view.health)
 	state.asleep.assign(view.asleep)
 	state.holder = view.holder
+	state.stolen_clip_slot = view.get("stolen_clip_slot", -1)
 	state.landlord = view.landlord
 	state.direction = view.direction
 	state.extra_steps = view.extra_steps
 	state.glue = view.glued
 	state.water_next = view.water_next
-	state.blast_multiplier = view.blast_multiplier
+	state.blast_amount = view.blast_amount
 	state.deflected = view.deflected
 	state.sleep_pending = view.sleep_pending
 	state.healing = view.healing
@@ -240,8 +218,8 @@ static func _weights(view: Dictionary, traits: Vector4i) -> Vector3:
 
 static func _forecast_key(state: State, immediate_only := false) -> Array:
 	var key: Array = [state.holder, state.direction, state.extra_steps, state.glue, state.water_next,
-		state.blast_multiplier, state.deflected, state.sleep_pending, state.healing, state.recovery_blocked,
-		state.asleep, state.wards, state.ward_used_this_turn]
+		state.blast_amount, state.deflected, state.sleep_pending, state.healing, state.recovery_blocked,
+		state.asleep, state.wards, state.ward_used_this_turn, state.stolen_clip_slot]
 	# The ordinary slots are interchangeable in search. The special slot is distinct.
 	var holder_has_glove: bool = state.inventories[state.holder].has(Items.GLOVE)
 	for seat in state.inventories.size():
@@ -272,8 +250,8 @@ static func _forecast_ward(state: State, search: Dictionary, landing: int, risk:
 		if seat == state.holder or not targets.has(seat) or state.asleep[seat] > 0 or state.wards[seat]:
 			continue
 		var hp := state.health[seat]
-		var rank := 2 if hp == state.blast_multiplier else 1
-		if hp >= state.blast_multiplier and rank > priority and state.inventories[seat].has(Items.WARD):
+		var rank := 2 if hp == state.blast_amount else 1
+		if hp >= state.blast_amount and rank > priority and state.inventories[seat].has(Items.WARD):
 			if _would_ward(risk, search.traits):
 				selected = seat
 				priority = rank
@@ -373,7 +351,7 @@ static func _pass_values(state: State, search: Dictionary, include_readings: boo
 	return values
 
 static func _blast_value(state: State, view: Dictionary, landing: int, weights: Vector3, perspective: int) -> float:
-	var amount := state.blast_multiplier
+	var amount := state.blast_amount
 	var score := 0.0
 	var eliminated := false
 	var targets := Items.blast_targets(state.health, landing, state.deflected)
@@ -383,30 +361,31 @@ static func _blast_value(state: State, view: Dictionary, landing: int, weights: 
 			eliminated = true
 	if eliminated:
 		var alive := Vector2i.ZERO
+		var remaining_health := state.health.duplicate()
 		for seat in state.health.size():
 			var damage := amount - int(state.wards[seat]) if targets.has(seat) and state.asleep[seat] == 0 else 0
-			if state.health[seat] > damage:
+			remaining_health[seat] = maxi(0, state.health[seat] - damage)
+			if remaining_health[seat] > 0:
 				alive[int(not _ally(state, view, seat, perspective))] += 1
 		if alive.x == 0 or alive.y == 0:
 			return OUTCOME_VALUE * signi(alive.x - alive.y)
-		if not state.recovery_blocked:
-			score += _recovery_value(state, view, targets, amount, perspective)
+		score += _recovery_value(state, view, remaining_health, perspective)
 	return score
 
-static func _recovery_value(state: State, view: Dictionary, targets: Array[int], amount: int, perspective: int) -> float:
+static func _recovery_value(state: State, view: Dictionary, remaining_health: Array[int], perspective: int) -> float:
+	var promoted := Rules.next_landlord(remaining_health, view.opening_mode, state.landlord)
 	var score := 0.0
-	var surviving_sides: Array[int] = []
-	for seat in range(state.health.size()):
-		var hit := targets.has(seat) and state.asleep[seat] == 0
-		var hp := state.health[seat] - (amount - int(state.wards[seat]) if hit else 0)
+	for seat in remaining_health.size():
+		var hp := remaining_health[seat]
 		if hp <= 0:
 			continue
-		var side := _side(state, view, seat)
-		if not surviving_sides.has(side):
-			surviving_sides.append(side)
-		var restored := mini(1 if state.landlord < 0 else 2, view.health_limits[seat] - hp)
+		var restored := 0
+		if seat == promoted:
+			restored = Rules.promoted_landlord_health(hp) - hp
+		elif not state.recovery_blocked:
+			restored = mini(Rules.opening_recovery(state.landlord, promoted, seat), view.health_limits[seat] - hp)
 		score += restored * (1.0 if _ally(state, view, seat, perspective) else -0.75)
-	return score if surviving_sides.size() > 1 else 0.0
+	return score
 
 static func _impact(state: State, view: Dictionary, seat: int, amount: int, healing: bool,
 		weights: Vector3, perspective := -1) -> float:

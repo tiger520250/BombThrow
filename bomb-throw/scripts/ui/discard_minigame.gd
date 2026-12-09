@@ -153,8 +153,9 @@ func close(pace: float, immediate: bool = false) -> void:
 	_motion.tween_method(_set_slide, _slide, 1.0, 0.36 * pace)
 	_motion.tween_callback(_hide_cabinet)
 
-func set_action_time(seconds: int) -> void:
-	_clock.text = "轮到你了 · 剩余 %d 秒" % seconds if seconds >= 0 else ""
+func set_action_time(seconds: int, unlimited := false) -> void:
+	_clock.text = "轮到你了 · 不限时" if unlimited else (
+		"轮到你了 · 剩余 %d 秒" % seconds if seconds >= 0 else "")
 	_update_buttons()
 
 func _hide_cabinet() -> void:

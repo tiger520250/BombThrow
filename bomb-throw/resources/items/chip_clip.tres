@@ -1,7 +1,7 @@
-[gd_resource type="Resource" format=3]
+[gd_resource type="Resource" format=3 uid="uid://dj7im4er4744f"]
 
-[ext_resource type="Script" path="res://scripts/data/item_definition.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/sprites/items/chip_clip.png" id="2"]
+[ext_resource type="Script" uid="uid://bx7a2rsl5345v" path="res://scripts/data/item_definition.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://budmu22sqa1wj" path="res://assets/sprites/items/chip_clip.png" id="2"]
 
 [resource]
 script = ExtResource("1")
@@ -9,6 +9,7 @@ id = &"chip_clip"
 label = "筹码夹"
 token = "N"
 icon = ExtResource("2")
-description = "别人持弹时，把一件普通道具送到另一席的空格。"
-detailed_description = "有队友时，队友也要空手未持弹。没有存活队友时，按传弹方向送给第一位有空格的对手。成功后消耗筹码夹。"
+description = "持弹时使用，把一件道具送给有其他人"
+stacking_note = "不叠加"
+detailed_description = "再点一次桌面筹码夹，选择一件自己的道具，然后点击有空格的收件人确认。筹码夹自身和地主特殊格的道具不参与转交。"
 color = Color(0.63, 0.82, 0.69, 1)

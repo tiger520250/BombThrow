@@ -18,6 +18,8 @@ const DiscardMinigame = preload("res://scripts/ui/discard_minigame.gd")
 const NO_SLOT := Vector2i(-1, -1)
 const TURN_TIME := 15.0
 const AFTER_ITEM_TIME := 5.0
+const NO_ACTION_TIME := -1.0
+const UNLIMITED_TIME := -2.0
 
 @export var config: Config = preload("res://resources/match/prototype_match.tres")
 var challenge: Challenge
@@ -33,6 +35,7 @@ var _rules := Rules.new()
 var _match_id: int = 0
 var _locked: bool = false
 var _departing := false
+var _mode_picker: CanvasLayer
 var _reading: int = -1
 var _npc_traits: Array[Vector4i] = []
 var _npc_rng: RandomNumberGenerator
@@ -43,8 +46,12 @@ var _snapshot: Dictionary
 var _selected_slot: Vector2i = NO_SLOT
 var _hovered_slot: Vector2i = NO_SLOT
 var _glove_targets: Array[Vector2i] = []
+var _steal_slot := NO_SLOT
+var _steal_item: StringName = &""
+var _steal_version := 0
 var _cabinet: DiscardMinigame
 var _browsing := false
+var _watch_opponents := true
 var _npc_action := false
 var _resolving := false
 var _discard_blocked := true
@@ -55,12 +62,15 @@ var _discard_version := 0
 var _resume_item: StringName = &""
 var _resume_progress := 0
 var _resume_route: Array[float] = []
-var _action_time := -1.0
+var _action_time := NO_ACTION_TIME
 var _playing_item := false
 var _button_starting := false
 var _ward_animating := false
 var _queued_ward: Dictionary = {}
 var _gift_tool: StringName = &""
+var _clip_gift_slot := -1
+var _clip_gift_version := 0
+var _gift_source_slot := -1
 
 func _enter_tree() -> void:
 	var stage: Stage = $TableStage
@@ -74,12 +84,13 @@ func _ready() -> void:
 		challenge = Challenge.new()
 	_view.restart_requested.connect(_restart)
 	_view.mode_change_requested.connect(_change_mode)
+	_view.leave_spectating_requested.connect(return_to_main_menu)
 	_view.cash_out_requested.connect(_cash_out)
 	_view.observation_requested.connect(_toggle_observation)
 	_view.discard_requested.connect(_open_discard)
 	_view.resume_turn_requested.connect(_return_to_action)
 	_view.ward_requested.connect(_request_ward)
-	_view.clip_requested.connect(_select_gift.bind(Items.CLIP))
+	_view.clip_recipient_requested.connect(_send_clip)
 	_cabinet = DiscardMinigame.new()
 	_cabinet.name = "DiscardMinigame"
 	$HUD.add_child(_cabinet)
@@ -112,9 +123,14 @@ func _local_lan_view(server_view: Dictionary) -> Dictionary:
 	var view := server_view.duplicate(true)
 	for field in ["health", "inventories", "asleep", "health_limits", "wards", "names", "avatars"]:
 		view[field] = _local_lan_array(server_view[field])
-	for field in ["holder", "landing", "landlord", "pot_target", "clip_target"]:
+	for field in ["holder", "landing", "landlord", "pot_target"]:
 		if view[field] >= 0:
 			view[field] = _lan.display_seat(view[field])
+	for slot: int in view.clip_choices:
+		var seats: Array = view.clip_choices[slot]
+		for index in seats.size():
+			seats[index] = _lan.display_seat(seats[index])
+		seats.sort()
 	for action: Dictionary in view.legal_items:
 		if action.has("target"):
 			action.target = _lan.display_seat(action.target)
@@ -153,7 +169,7 @@ func _play_lan_batch() -> void:
 		for seat in range(1, next_view.avatars.size()):
 			_stage.set_expression(seat, Stage.PortraitMood.CALM)
 	_locked = true
-	_action_time = -1.0
+	_action_time = NO_ACTION_TIME
 	_clear_selection()
 	if not _snapshot.is_empty() and next_view.turn_id != _snapshot.turn_id:
 		_reading = -1
@@ -167,14 +183,14 @@ func _play_lan_batch() -> void:
 					await _stage.focus_holder(actor, pace)
 				await _animate_item({"event": event, "private_reading": batch.reading})
 				_stage.set_expression(actor, Stage.PortraitMood.CALM)
-				_action_time = -1.0
+				_action_time = NO_ACTION_TIME
 			&"ward":
 				_snapshot = next_view
 				_queued_ward = event
 				await _play_wards()
 			&"gift":
 				_snapshot = next_view
-				_show_gift(event)
+				await _show_gift(event)
 			&"forfeit":
 				_view.note("%s已离开牌桌，判定出局" % _view.seat_name(event.seat))
 				_stage.set_expression(event.seat, Stage.PortraitMood.HURT)
@@ -203,7 +219,7 @@ func _play_lan_batch() -> void:
 				await _play_reactions(event)
 				_stage.retire_bomb()
 			&"asleep":
-				_view.note("%s进入假死" % _view.seat_name(event.seat))
+				_view.note("%s进入假死，本回合免伤" % _view.seat_name(event.seat))
 				await _pause(0.42)
 			&"round":
 				var previous_mode: int = _snapshot.get("mode", next_view.mode)
@@ -212,10 +228,14 @@ func _play_lan_batch() -> void:
 				_stage.dock_for_round()
 				_refresh(false)
 				if previous_mode != _snapshot.mode:
-					await _present_mode_change()
+					await _present_mode_change(event)
 				_show_round(event)
 				await _present_round(event)
 	_snapshot = next_view
+	if not _watch_opponents:
+		_browsing = not _is_player_turn() or _cabinet.visible
+	elif _browsing and _is_player_turn() and not _cabinet.visible:
+		_return_to_action()
 	_discard_blocked = _snapshot.outcome != &"" or _snapshot.health[0] <= 0
 	_check_discard_target()
 	if _snapshot.outcome == &"":
@@ -230,17 +250,48 @@ func _open_lan_turn() -> void:
 	_locked = false
 	_action_time = _lan_seconds_left()
 	_refresh()
+	if _is_player_turn() and _snapshot.stolen_clip_slot >= 0:
+		_select_gift(Items.CLIP, _snapshot.stolen_clip_slot)
 
 func _lan_seconds_left() -> float:
-	return maxf(0.0, (_lan.deadline - Time.get_ticks_msec()) / 1000.0) if _lan.deadline > 0 else -1.0
+	if _lan.deadline == _lan.UNLIMITED_TURN:
+		return UNLIMITED_TIME
+	return maxf(0.0, (_lan.deadline - Time.get_ticks_msec()) / 1000.0) if _lan.deadline > 0 else NO_ACTION_TIME
+
+func _set_action_time(seconds: float) -> void:
+	_action_time = UNLIMITED_TIME if config.unlimited_turn_time else seconds
+
+func _has_action_time() -> bool:
+	return _action_time > 0.0 or _action_time == UNLIMITED_TIME
 
 func _change_mode() -> void:
 	if lan_match:
 		return_to_main_menu()
 		return
-	if not _locked and _snapshot.get("outcome", &"") != &"":
-		_locked = true
-		_open_menu(challenge)
+	if _mode_picker != null or _snapshot.is_empty():
+		return
+	if _snapshot.health[Rules.PLAYER] > 0 and (_locked or _snapshot.outcome == &""):
+		return
+	var menu_scene: PackedScene = load("res://scenes/ui/main_menu.tscn")
+	var menu := menu_scene.instantiate()
+	menu.challenge = challenge
+	menu.background_match = self
+	menu._solo_config = config.duplicate(true)
+	menu.return_to_table_requested.connect(_close_mode_picker)
+	_mode_picker = CanvasLayer.new()
+	_mode_picker.layer = 2
+	add_child(_mode_picker)
+	_stage.freeze_camera(true)
+	_view.hide()
+	_mode_picker.add_child(menu)
+	if is_instance_valid(_view._mode_banner):
+		_view.mode_confirmed.emit()
+
+func _close_mode_picker() -> void:
+	_mode_picker.queue_free()
+	_mode_picker = null
+	_stage.freeze_camera(false)
+	_view.show()
 
 func _cash_out() -> void:
 	if _locked or _snapshot.get("outcome", &"") == &"":
@@ -284,8 +335,9 @@ func _restart() -> void:
 
 func _start(match_seed: int, use_preview: bool = false) -> void:
 	_browsing = false
+	_watch_opponents = true
 	_discard_blocked = true
-	_action_time = -1.0
+	_action_time = NO_ACTION_TIME
 	_clear_discard_progress()
 	_stage.dock_for_round()
 	_stage.set_npc_observation(true, pace)
@@ -339,7 +391,8 @@ func _can_browse() -> bool:
 	return not _discard_blocked and not _snapshot.is_empty() and _snapshot.health[Rules.PLAYER] > 0
 
 func _can_select_discard() -> bool:
-	return (_browsing or (_is_player_turn() and not _locked)) and _can_browse() and not _cabinet.visible
+	return (_can_browse() and _snapshot.asleep[Rules.PLAYER] == 0 and not _cabinet.visible
+		and (_browsing or (_is_player_turn() and not _locked)))
 
 func _is_ordinary_player_slot(slot: Vector2i) -> bool:
 	return slot.x == Rules.PLAYER and slot.y >= 0 and slot.y < Rules.SLOT_COUNT
@@ -347,52 +400,42 @@ func _is_ordinary_player_slot(slot: Vector2i) -> bool:
 func _refresh_discard_controls() -> void:
 	if _snapshot.is_empty():
 		return
+	var other_holds: bool = _snapshot.holder != Rules.PLAYER
+	var has_time := _has_action_time()
+	var unlimited := _action_time == UNLIMITED_TIME
+	var seconds := ceili(_action_time)
+	var caption := "结算中"
+	if _snapshot.outcome != &"":
+		caption = "本局结束"
+	elif unlimited:
+		caption = "%s · 不限时" % _view.seat_name(_snapshot.holder)
+	elif _action_time >= 0.0:
+		caption = "%s · %02d 秒" % [_view.seat_name(_snapshot.holder), seconds]
+	_stage.show_action_time(caption)
+	_stage.set_turn_button(_snapshot.holder if has_time else -1, _can_press_turn_button())
+	_cabinet.set_action_time(-1 if other_holds else seconds, not other_holds and unlimited)
 	if lan_match:
-		var caption := "结算中"
-		if _snapshot.outcome != &"":
-			caption = "本局结束"
-		elif _action_time >= 0.0:
-			caption = "%s · %02d 秒" % [_view.seat_name(_snapshot.holder), ceili(_action_time)]
-		_stage.show_action_time(caption)
-		_stage.set_turn_button(_snapshot.holder if _action_time > 0.0 else -1, _can_press_turn_button())
-		var ward_ready: bool = not _locked and _action_time > 0.0 and _snapshot.holder != Rules.PLAYER and (
+		var ward_ready: bool = not _locked and has_time and other_holds and (
 			_snapshot.health[0] > 0 and not _snapshot.ward_used and not _snapshot.wards[0] and _snapshot.asleep[0] == 0
 			and _snapshot.inventories[0].has(Items.WARD))
-		var other_holds: bool = _snapshot.holder != Rules.PLAYER
-		_view.show_discard_controls(_can_browse() and other_holds and not _cabinet.visible, _browsing,
-			_can_select_discard() and _is_ordinary_player_slot(_selected_slot) and _item_at(_selected_slot) != &"",
+		_view.show_discard_controls(_can_browse() and other_holds and not _cabinet.visible, not _watch_opponents,
+			_gift_tool == &"" and _can_select_discard() and _is_ordinary_player_slot(_selected_slot) and _item_at(_selected_slot) != &"",
 			_browsing and not other_holds and not _cabinet.visible)
-		_cabinet.set_action_time(ceili(_action_time) if not other_holds and _action_time > 0 else -1)
-		_view.show_quick_items(not _cabinet.visible and _snapshot.outcome == &"" and _snapshot.holder != Rules.PLAYER,
-			_snapshot.clip_enabled, _snapshot.inventories[0], ward_ready,
-			not _locked and _action_time > 0.0 and not _gift_options(Items.CLIP).is_empty())
+		_view.show_ward_control(not _cabinet.visible and _snapshot.outcome == &"" and other_holds,
+			_snapshot.inventories[0], ward_ready)
 		return
 	var can_browse := _can_browse()
 	var table_visible := not _cabinet.visible
-	var seconds := ceili(_action_time) if _action_time >= 0.0 else -1
-	var opponent_turn: bool = can_browse and _snapshot.holder != Rules.PLAYER
-	_view.show_discard_controls(opponent_turn and table_visible and (_npc_action or _resolving), _browsing,
-		_can_select_discard() and _is_ordinary_player_slot(_selected_slot)
+	var opponent_turn := can_browse and other_holds
+	_view.show_discard_controls(opponent_turn and table_visible and (_npc_action or _resolving), not _watch_opponents,
+		_gift_tool == &"" and _can_select_discard() and _is_ordinary_player_slot(_selected_slot)
 			and _item_at(_selected_slot) != &"" and _selected_version == _rules.slot_version(_selected_slot),
-		can_browse and table_visible and _browsing and not opponent_turn and seconds > 0)
-	var player_time := seconds if not _snapshot.is_empty() and _snapshot.holder == Rules.PLAYER else -1
-	_cabinet.set_action_time(player_time)
-	var caption := "结算中"
-	if seconds >= 0:
-		caption = "%s · %02d 秒" % [_view.seat_name(_snapshot.holder), seconds]
-	elif not _snapshot.is_empty() and _snapshot.outcome != &"":
-		caption = "本局结束"
-	_stage.show_action_time(caption)
-	var active_seat: int = _snapshot.holder if seconds > 0 else -1
-	_stage.set_turn_button(active_seat, _can_press_turn_button())
-	if not _snapshot.is_empty():
-		var active := (_action_time >= 0.0 or _button_starting) and not _discard_blocked
-		_view.show_quick_items(active and not _cabinet.visible, _snapshot.clip_enabled, _snapshot.inventories[0],
-			_ward_window() and _rules.can_place_ward(0), active and not _resolving and not _ward_animating
-				and not _rules.gift_options(0, Items.CLIP).is_empty())
+		can_browse and table_visible and _browsing and not opponent_turn and has_time)
+	var ward_window := _ward_window()
+	_view.show_ward_control(ward_window, _snapshot.inventories[0], ward_window and _rules.can_place_ward(0))
 
 func _ward_window() -> bool:
-	return not _discard_blocked and not _cabinet.visible and (_action_time >= 0.0 or _button_starting)
+	return not _discard_blocked and not _cabinet.visible and (_action_time != NO_ACTION_TIME or _button_starting)
 
 func _request_ward() -> void:
 	if lan_match:
@@ -424,7 +467,7 @@ func _play_wards() -> void:
 	_queued_ward = {}
 	_stage.remove_visible_item(Vector2i(event.seat, event.source_slot), _definitions, pace)
 	_stage.show_wards(_snapshot.wards, _definitions[Items.WARD].icon)
-	_view.note("%s布置了护符" % _view.seat_name(event.seat))
+	_view.note("本回合为%s抵消 1 点爆炸伤害" % ("你" if event.seat == Rules.PLAYER else _view.seat_name(event.seat)))
 	_audio.use_item(Items.WARD, event.seat == 0)
 	await _stage.play_ward(event.seat, event.source_slot, _definitions[Items.WARD].icon, pace)
 	await _stage.focus_holder(_snapshot.holder, pace)
@@ -455,20 +498,22 @@ func _think_npcs(trigger: StringName) -> void:
 		event = &"item"
 
 func _can_press_turn_button() -> bool:
-	return (_action_time > 0.0 and not _locked and not _browsing and not _cabinet.visible and not _ward_animating
+	return (_has_action_time() and not _locked and not _browsing and not _cabinet.visible and not _ward_animating
 		and _is_player_turn())
 
 func _toggle_observation() -> void:
 	if not (lan_match or _npc_action or _resolving) or not _can_browse() or _cabinet.visible or _snapshot.holder == Rules.PLAYER:
 		return
-	_browsing = not _browsing
+	_watch_opponents = not _watch_opponents
+	_browsing = not _watch_opponents
 	_clear_selection()
-	_stage.set_npc_observation(not _browsing, pace)
+	_stage.set_npc_observation(_watch_opponents, pace)
 	_refresh_discard_controls()
 
 func _return_to_action() -> void:
 	_browsing = false
-	_stage.set_npc_observation(true, pace)
+	if _watch_opponents:
+		_stage.set_npc_observation(true, pace)
 	_clear_selection()
 	_refresh_discard_controls()
 
@@ -496,13 +541,13 @@ func _clear_discard_progress() -> void:
 
 func _cancel_discard() -> void:
 	_close_discard(true)
-	if _is_player_turn() and _action_time >= 0.0:
+	if _is_player_turn() and _has_action_time():
 		_return_to_action()
 
 func prepare_pause() -> void:
 	if _cabinet.visible:
 		_close_discard(true, true)
-		if _is_player_turn() and _action_time >= 0.0:
+		if _is_player_turn() and _has_action_time():
 			_return_to_action()
 
 func _close_discard(save_progress: bool, immediate: bool = false) -> void:
@@ -520,7 +565,7 @@ func _close_discard(save_progress: bool, immediate: bool = false) -> void:
 func _discard_status(slot: Vector2i, item: StringName, version: int) -> StringName:
 	if not lan_match:
 		return _rules.discard_status(_match_id, slot, item, version)
-	if _snapshot.outcome != &"" or _snapshot.health[0] <= 0 or not _is_ordinary_player_slot(slot):
+	if _snapshot.outcome != &"" or _snapshot.health[0] <= 0 or _snapshot.asleep[0] > 0 or not _is_ordinary_player_slot(slot):
 		return &"closed"
 	if _item_at(slot) == &"":
 		return &"empty"
@@ -553,7 +598,7 @@ func _commit_discard() -> void:
 		_close_discard(false)
 		if not _playing_item and not _resolving:
 			_play_wards()
-		if _is_player_turn() and _action_time >= 0.0:
+		if _is_player_turn() and _has_action_time():
 			_return_to_action()
 
 func _discard_closed() -> void:
@@ -587,7 +632,7 @@ func _choose_landlord(match_seed: int) -> int:
 	return seats[0]
 
 func _input(event: InputEvent) -> void:
-	if not event is InputEventMouseMotion:
+	if _mode_picker != null or not event is InputEventMouseMotion:
 		return
 	var over_button := _can_press_turn_button() and _stage.point_at_turn_button(event.position)
 	_stage.hover_turn_button(over_button)
@@ -606,9 +651,9 @@ func _input(event: InputEvent) -> void:
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hovered != NO_SLOT else Input.CURSOR_ARROW)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if (_locked and not _can_select_discard()) or _cabinet.visible:
+	if _mode_picker != null or (_locked and not _can_select_discard()) or _cabinet.visible:
 		return
-	if event.is_action_pressed(&"ui_cancel") and _selected_slot != NO_SLOT:
+	if event.is_action_pressed(&"ui_cancel") and (_selected_slot != NO_SLOT or _gift_tool != &""):
 		_clear_selection()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed:
@@ -634,28 +679,38 @@ func _click_slot(slot: Vector2i) -> void:
 	var item: StringName = _item_at(slot)
 	if _gift_tool != &"":
 		if _is_ordinary_player_slot(slot) and _gift_options(_gift_tool).has(slot.y):
-			_send_gift(slot.y)
+			if _gift_tool == Items.CLIP:
+				_clip_gift_slot = slot.y
+				_clip_gift_version = _snapshot.slot_versions[slot.y] if lan_match else _rules.slot_version(slot)
+				_selected_slot = slot
+				_update_slot_feedback()
+				var clip = _definitions[Items.CLIP]
+				_view.show_item_info(clip.label, "把%s送给谁？" % _definitions[item].label, clip.icon)
+				_view.show_clip_recipients(_clip_choices()[slot.y], _snapshot)
+			else:
+				_send_gift(slot.y)
 		else:
 			_clear_selection()
 		return
 	if not _glove_targets.is_empty() and _glove_targets.has(slot):
-		_use_item(Items.GLOVE, _selected_slot, slot)
+		_confirm_steal(slot, item)
 		return
 	if item == &"":
 		_clear_selection()
 		return
 	var player_turn: bool = _is_player_turn()
-	var usable: bool = player_turn and _action_time > 0.0 and not _browsing and not _locked and not _ward_animating and slot.x == Rules.PLAYER and (
-		_can_use(item) or (item == Items.POT and not _gift_options(item).is_empty()))
+	var usable: bool = player_turn and _has_action_time() and not _browsing and not _locked and not _ward_animating and slot.x == Rules.PLAYER and (
+		_can_use(item) or (item in [Items.POT, Items.CLIP] and not _gift_options(item).is_empty()))
 	if _selected_slot == slot and usable and _glove_targets.is_empty():
 		if item == Items.GLOVE:
 			_select_glove_target()
-		elif item == Items.POT:
-			_select_gift(item)
+		elif item in [Items.POT, Items.CLIP]:
+			_select_gift(item, slot.y)
 		else:
 			_use_item(item, slot)
 		return
 	_glove_targets.clear()
+	_steal_slot = NO_SLOT
 	if _selected_slot != slot:
 		_audio.select_item(item)
 	_selected_slot = slot
@@ -667,13 +722,12 @@ func _click_slot(slot: Vector2i) -> void:
 		if _browsing:
 			status = " · 地主专用" if slot.y == Rules.SLOT_COUNT else ""
 		elif usable:
-			status = " · 再次点击使用"
+			status = " · 再次点击瞄准" if item == Items.GLOVE else " · 再次点击使用"
 		elif item == Items.WATER and player_turn and _snapshot.water_next:
 			status = " · 本回合已用过水瓶"
 		else:
 			status = " · 当前不可用"
-	_view.show_item_info(definition.label, definition.description, definition.icon,
-		_view.seat_name(slot.x) + status, definition.detailed_description)
+	_view.show_item_definition(definition, _view.seat_name(slot.x) + status)
 	_refresh_discard_controls()
 
 func _item_at(slot: Vector2i) -> StringName:
@@ -686,50 +740,81 @@ func _is_player_turn() -> bool:
 	return not _snapshot.is_empty() and _snapshot.holder == Rules.PLAYER and _snapshot.asleep[Rules.PLAYER] == 0 and _snapshot.outcome == &""
 
 func _gift_options(tool: StringName) -> Array:
+	if tool == Items.CLIP:
+		return _clip_choices().keys()
 	if lan_match:
-		return _snapshot.get("pot_options" if tool == Items.POT else "clip_options", [])
+		return _snapshot.get("pot_options", [])
 	return _rules.gift_options(0, tool)
 
-func _select_gift(tool: StringName) -> void:
-	if _ward_animating or _resolving or _action_time <= 0.0 or _cabinet.visible or (lan_match and _locked):
+func _clip_choices() -> Dictionary:
+	return _snapshot.get("clip_choices", {}) if lan_match else _rules.clip_options(0)
+
+func _select_gift(tool: StringName, source_slot: int) -> void:
+	if not _is_player_turn() or _ward_animating or _resolving or not _has_action_time() or _cabinet.visible or _locked:
 		return
 	var options := _gift_options(tool)
 	if options.is_empty():
 		return
 	_clear_selection()
 	_gift_tool = tool
-	if tool == Items.CLIP:
-		_browsing = true
-		_stage.set_npc_observation(false, pace)
+	_gift_source_slot = source_slot
+	_selected_slot = Vector2i(0, source_slot)
 	for index in options:
 		_glove_targets.append(Vector2i(0, index))
 	_update_slot_feedback()
 	var definition = _definitions[tool]
-	var target: int = _snapshot["pot_target" if tool == Items.POT else "clip_target"] if lan_match else _rules.gift_recipient(0, tool)
-	_view.show_item_info(definition.label, "选择要送给%s的道具。" % _view.seat_name(target), definition.icon)
+	var prompt := "选择要送出的道具。"
+	if tool == Items.POT:
+		var target: int = _snapshot.pot_target if lan_match else _rules.gift_recipient(0, tool)
+		prompt = "选择要送给%s的道具。" % _view.seat_name(target)
+	_view.show_item_info(definition.label, prompt, definition.icon)
 	_refresh_discard_controls()
 
-func _send_gift(index: int) -> void:
-	if lan_match:
-		_lan.send_action(&"pot" if _gift_tool == Items.POT else &"clip", _match_id, _snapshot.turn_id, index)
-		_clear_selection()
+func _send_clip(seat: int) -> void:
+	if _gift_tool != Items.CLIP or _resolving or _ward_animating or not _has_action_time() or (lan_match and _locked):
 		return
-	var event := _rules.gift_item(_match_id, _snapshot.turn_id, 0, _gift_tool, index)
+	if _clip_gift_slot < 0:
+		return
+	var version: int = _snapshot.slot_versions[_clip_gift_slot] if lan_match else _rules.slot_version(Vector2i(0, _clip_gift_slot))
+	if version != _clip_gift_version:
+		_clear_selection()
+		_view.note("原格道具已更换，请重新选择。")
+		return
+	if seat in _clip_choices().get(_clip_gift_slot, []):
+		_send_gift(_clip_gift_slot, seat)
+
+func _send_gift(index: int, target: int = -1) -> void:
+	if lan_match:
+		var kind: StringName = &"pot" if _gift_tool == Items.POT else &"clip"
+		var source := _gift_source_slot
+		_clear_selection()
+		_lan.send_action(kind, _match_id, _snapshot.turn_id, index, source, target)
+		return
+	var event := _rules.gift_item(_match_id, _snapshot.turn_id, 0, _gift_tool, index, target, _gift_source_slot)
 	_clear_selection()
 	if not event.is_empty():
-		_announce_gift(event)
+		_locked = true
+		_playing_item = true
+		await _announce_gift(event)
+		_playing_item = false
+		_locked = false
+		_refresh()
 		_think_npcs(&"item")
 		_play_wards()
 
 func _announce_gift(event: Dictionary) -> void:
 	_snapshot = _rules.snapshot()
 	_check_discard_target()
-	_show_gift(event)
+	await _show_gift(event)
 	_refresh()
 
 func _show_gift(event: Dictionary) -> void:
-	_view.note("%s将%s送给%s" % [_view.seat_name(event.seat), _definitions[event.gift].label, _view.seat_name(event.target)])
-	_audio.use_item(event.item, event.seat == 0)
+	_view.note("%s已转交给%s" % [_definitions[event.gift].label, _view.seat_name(event.target)])
+	var sound := _audio.use_item.bind(event.item, event.seat == 0)
+	if event.item == Items.CLIP:
+		await _stage.play_clip_transfer(event, _definitions[event.gift].icon, pace, _take_visual_item, sound)
+	else:
+		sound.call()
 
 func _can_use(item: StringName) -> bool:
 	for option in _snapshot.legal_items:
@@ -747,19 +832,40 @@ func _select_glove_target() -> void:
 				_glove_targets.append(Vector2i(option.target, index))
 	_update_slot_feedback()
 	var definition = _definitions[Items.GLOVE]
-	_view.show_item_info(definition.label, "点击一件高亮的对手道具，当场抢用。", definition.icon,
-		"选择目标", definition.detailed_description)
+	_view.show_item_info(definition.label, "点两次高亮道具来抢用。", definition.icon)
+
+func _confirm_steal(slot: Vector2i, item: StringName) -> void:
+	if not _is_player_turn() or not _has_action_time() or _locked or _browsing or _ward_animating or (
+			_item_at(_selected_slot) != Items.GLOVE or item == &""):
+		_clear_selection()
+		return
+	var version := 0 if lan_match else _rules.slot_version(slot)
+	if slot == _steal_slot and item == _steal_item and version == _steal_version:
+		_use_item(Items.GLOVE, _selected_slot, slot)
+		return
+	_steal_slot = slot
+	_steal_item = item
+	_steal_version = version
+	_audio.select_item(item)
+	_update_slot_feedback()
+	var definition = _definitions[item]
+	_view.show_item_definition(definition, "已锁定 · 再点同一件抢用")
 
 func _update_slot_feedback() -> void:
-	_stage.highlight_slots(_selected_slot, _glove_targets, _hovered_slot)
+	var gift_source := Vector2i(0, _gift_source_slot) if _gift_tool != &"" else NO_SLOT
+	_stage.highlight_slots(_selected_slot, _glove_targets, _hovered_slot,
+		_gift_tool == &"" and not _glove_targets.is_empty(), _steal_slot, gift_source)
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if _hovered_slot != NO_SLOT
 		else Input.CURSOR_ARROW)
 
 func _clear_selection() -> void:
 	_gift_tool = &""
+	_gift_source_slot = -1
+	_clip_gift_slot = -1
 	_selected_slot = NO_SLOT
 	_hovered_slot = NO_SLOT
 	_glove_targets.clear()
+	_steal_slot = NO_SLOT
 	_update_slot_feedback()
 	_view.show_item_info("")
 
@@ -781,6 +887,8 @@ func _use_item(item: StringName, source: Vector2i, target: Vector2i = NO_SLOT) -
 	await _animate_item(result)
 	_locked = false
 	_refresh()
+	if result.event.get("gift_ready", false) and _is_player_turn():
+		_select_gift(Items.CLIP, result.event.source_slot)
 
 func _animate_item(result: Dictionary) -> void:
 	var event: Dictionary = result.event
@@ -790,19 +898,12 @@ func _animate_item(result: Dictionary) -> void:
 	_playing_item = true
 	await _stage.play_item_action(event, source, target, pace,
 		_take_visual_item, _play_item_sound.bind(event.seat == Rules.PLAYER),
-		_show_item_effect.bind(result), _show_item_gesture.bind(event.seat))
+		_show_item_effect.bind(result))
 	_playing_item = false
 	await _play_wards()
-	_action_time = AFTER_ITEM_TIME
-	if pace >= 0.05 and _selected_slot == NO_SLOT:
-		_view.show_item_info("")
+	if not lan_match:
+		_set_action_time(AFTER_ITEM_TIME)
 	_refresh_discard_controls()
-
-func _show_item_gesture(item: StringName, message: String, seat: int) -> void:
-	if seat != Rules.PLAYER and (_browsing or _selected_slot != NO_SLOT):
-		return
-	var definition = _definitions[item]
-	_view.show_item_info(definition.label, message, definition.icon, _view.seat_name(seat))
 
 func _take_visual_item(slot: Vector2i) -> void:
 	_stage.remove_visible_item(slot, _definitions, pace)
@@ -816,7 +917,7 @@ func _on_turn(timed_out: bool = false) -> void:
 	if lan_match:
 		_lan.send_action(&"pass", _match_id, _snapshot.turn_id)
 		return
-	_action_time = -1.0
+	_action_time = NO_ACTION_TIME
 	_clear_selection()
 	_locked = true
 	_view.show_state(_snapshot, true, _reading)
@@ -830,9 +931,13 @@ func _run_until_player() -> void:
 		await _play_wards()
 		if _snapshot.holder == Rules.PLAYER:
 			if _snapshot.asleep[Rules.PLAYER] == 0:
-				_action_time = TURN_TIME
+				if _browsing and not _cabinet.visible:
+					_return_to_action()
+				_set_action_time(TURN_TIME)
 				return
 		elif _snapshot.asleep[_snapshot.holder] == 0:
+			if not _watch_opponents:
+				_browsing = true
 			await _run_npc()
 			await _resolve_turn()
 			continue
@@ -845,12 +950,12 @@ func _run_npc() -> void:
 	_refresh_discard_controls()
 	_view.show_state(_snapshot, false, -1)
 	await _stage.focus_holder(_snapshot.holder, pace)
-	_action_time = TURN_TIME
+	_set_action_time(TURN_TIME)
 	_refresh_discard_controls()
 	await _pause(0.75)
-	while _action_time > 0.0:
+	while _has_action_time():
 		await _play_wards()
-		if _action_time <= 0.0 or _npc_choice.is_empty():
+		if not _has_action_time() or _npc_choice.is_empty():
 			break
 		var choice := _npc_choice
 		_npc_choice = {}
@@ -864,11 +969,12 @@ func _run_npc() -> void:
 			_think_npcs(discarded.kind)
 			await _pause(0.42)
 			continue
-		if choice.item == Items.POT:
-			var gift := _rules.gift_item(_match_id, _snapshot.turn_id, _snapshot.holder, Items.POT, choice.gift_slot)
+		if choice.item in [Items.POT, Items.CLIP]:
+			var gift := _rules.gift_item(_match_id, _snapshot.turn_id, _snapshot.holder, choice.item,
+				choice.gift_slot, choice.get("recipient", -1))
 			if gift.is_empty():
 				break
-			_announce_gift(gift)
+			await _announce_gift(gift)
 			_think_npcs(&"item")
 			await _play_wards()
 			continue
@@ -883,6 +989,15 @@ func _run_npc() -> void:
 			_view.note("这件道具已被抢用")
 		_refresh_discard_controls()
 		await _animate_item(result)
+		if result.event.get("gift_ready", false):
+			var clip_gift := Npc.choose_clip_gift(_rules, seat, _npc_traits[seat - 1], _npc_reading)
+			if not clip_gift.is_empty():
+				var gift := _rules.gift_item(_match_id, _snapshot.turn_id, _snapshot.holder,
+					Items.CLIP, clip_gift.slot, clip_gift.target)
+				if not gift.is_empty():
+					await _announce_gift(gift)
+					_think_npcs(&"item")
+					await _play_wards()
 		await _pause(0.14)
 	_npc_action = false
 	_stage.set_expression(seat, Stage.PortraitMood.CALM)
@@ -893,7 +1008,7 @@ func _resolve_turn(press_button: bool = true) -> void:
 	_clear_selection()
 	_resolving = true
 	_button_starting = true
-	_action_time = -1.0
+	_action_time = NO_ACTION_TIME
 	_refresh_discard_controls()
 	_view.show_state(_snapshot, true, -1)
 	if not press_button:
@@ -909,7 +1024,6 @@ func _resolve_turn(press_button: bool = true) -> void:
 		if event.kind == &"blast":
 			_discard_blocked = true
 			_close_discard(true, true)
-			_return_to_action()
 			break
 	for event in events:
 		match event.kind:
@@ -935,9 +1049,7 @@ func _resolve_turn(press_button: bool = true) -> void:
 				await _play_reactions(event)
 				_stage.retire_bomb()
 			&"asleep":
-				_view.note("%s 进入假死，跳过 %d 次行动" % [
-					_view.seat_name(event.seat), event.count,
-				])
+				_view.note("%s进入假死，下个回合免伤" % _view.seat_name(event.seat))
 				await _pause(0.42)
 			&"round":
 				next_trigger = &"round"
@@ -950,7 +1062,7 @@ func _resolve_turn(press_button: bool = true) -> void:
 				_refresh(false)
 				if _snapshot.mode != previous_mode:
 					_audio.play_mode(_snapshot.mode)
-					await _present_mode_change()
+					await _present_mode_change(event)
 				_show_round(event)
 				await _present_round(event)
 			&"finished":
@@ -992,14 +1104,17 @@ func _set_prize_total(amount: int) -> void:
 
 func _present_round(event: Dictionary) -> void:
 	var presentation_pace := pace
-	if presentation_pace >= 0.05:
-		await _stage.focus_new_bomb(presentation_pace)
+	var player_starts := _is_player_turn()
+	var show_close_up := _watch_opponents or player_starts
+	if show_close_up and presentation_pace >= 0.05:
+		await _stage.focus_new_bomb(presentation_pace, event.seat)
 	await _stage.reveal_bomb(event.bomb, presentation_pace)
+	show_close_up = _watch_opponents or player_starts
 	if lan_match:
 		await _pause(0.9)
-	elif presentation_pace >= 0.05 and DisplayServer.get_name() != "headless":
+	elif show_close_up and _snapshot.health[Rules.PLAYER] > 0 and presentation_pace >= 0.05 and DisplayServer.get_name() != "headless":
 		await _view.confirm_round(_snapshot)
-	if presentation_pace >= 0.05:
+	if (_watch_opponents or player_starts) and presentation_pace >= 0.05:
 		await _stage.restore_camera(presentation_pace)
 	await _stage.deliver_first_bomb(event.seat, presentation_pace)
 
@@ -1011,7 +1126,7 @@ func _refresh(show_bomb: bool = true) -> void:
 	if _can_press_turn_button():
 		var inventory: Array = _snapshot.inventories[Rules.PLAYER]
 		for index in range(inventory.size()):
-			if _can_use(inventory[index]) or (inventory[index] == Items.POT and not _gift_options(Items.POT).is_empty()):
+			if _can_use(inventory[index]) or (inventory[index] in [Items.POT, Items.CLIP] and not _gift_options(inventory[index]).is_empty()):
 				slots.append(Vector2i(Rules.PLAYER, index))
 	elif _can_select_discard():
 		for index in range(mini(Rules.SLOT_COUNT, _snapshot.inventories[Rules.PLAYER].size())):
@@ -1028,15 +1143,8 @@ func _show_item_effect(result: Dictionary) -> void:
 	else:
 		_npc_reading = result.get("private_reading", _npc_reading)
 	_refresh()
-	var action: String
-	if event.has("stolen"):
-		var verb := "摧毁" if event.stolen == Items.WARD else "抢用"
-		action = "%s %s%s的%s" % [_view.seat_name(event.seat), verb,
-			_view.seat_name(event.target), _definitions[event.stolen].label]
-	else:
-		action = "%s 使用了%s" % [_view.seat_name(event.seat), _definitions[event.item].label]
 	var item: StringName = event.get("stolen", event.item)
-	var effect: String
+	var effect := ""
 	match item:
 		Items.REVERSE:
 			effect = "传递方向改为" + ("顺时针" if _snapshot.direction > 0 else "逆时针")
@@ -1044,32 +1152,32 @@ func _show_item_effect(result: Dictionary) -> void:
 			effect = ("若下回合原定爆炸，将推迟一回合" if _snapshot.bomb == &"timed"
 				else "下一回合的爆炸概率为 0%")
 		Items.BOOST:
-			effect = "累计加步 +%d" % _snapshot.extra_steps
-			if _snapshot.glued:
-				effect += " · 本次仍停在原位"
+			effect = "下次移动多走 %d 步" % _snapshot.extra_steps
 		Items.GLUE:
-			effect = "炸弹留在原位判定，累计步数保留"
+			effect = "本回合炸弹留在原位"
 		Items.INSPECT:
-			effect = "仅使用者可见"
+			if event.seat != Rules.PLAYER:
+				effect = "查看本回合爆炸概率"
 		Items.DOUBLE:
-			effect = "本回合伤害或回血量 ×%d" % _snapshot.blast_multiplier
+			effect = "本回合伤害或回血量 +%d" % (_snapshot.blast_amount - 1)
 		Items.DEFLECT:
 			var labels := PackedStringArray()
 			for seat in Items.blast_targets(_snapshot.health, _snapshot.landing, true):
 				labels.append(_view.seat_name(seat))
 			var recipients := "、".join(labels)
-			effect = "按当前传法，若爆炸将为%s回血" % recipients if _snapshot.healing else (
-				"按当前传法，若爆炸将命中%s" % recipients)
+			effect = "按当前落点，爆炸会为%s回血" % recipients if _snapshot.healing else (
+				"按当前落点，爆炸会命中%s" % recipients)
 		Items.SLEEP:
-			effect = "若存活，结算后进入假死"
+			effect = "若存活，下个回合进入假死并免伤"
 		Items.HEAL:
-			effect = "本回合若爆炸，扣除生命改为恢复生命"
+			effect = "本回合爆炸改为回血"
 		Items.BLOCK:
 			effect = "本回合若有人出局，存活者下一轮开场不回血"
-	if _view._item_panel.visible and _selected_slot == NO_SLOT:
-		var definition = _definitions[item]
-		_view.show_item_info(definition.label, effect, definition.icon, "已生效")
-	_view.note(action if effect.is_empty() else action + " · " + effect)
+		Items.CLIP:
+			effect = "无法转交，筹码夹已摧毁" if event.get("destroyed", false) else "抢到筹码夹，可立即转交道具"
+		Items.WARD:
+			effect = "%s的护符已摧毁" % _view.seat_name(event.target)
+	_view.note(effect)
 	_stage.show_item_impact(item, _snapshot, pace)
 	if not lan_match:
 		_think_npcs(&"item")
@@ -1077,9 +1185,9 @@ func _show_item_effect(result: Dictionary) -> void:
 func _show_blast(event: Dictionary) -> void:
 	var cue: StringName
 	if event.healing:
-		cue = &"blast_heal_double" if event.blast_multiplier > 1 else &"blast_heal"
+		cue = &"blast_heal_double" if event.blast_amount > 1 else &"blast_heal"
 	else:
-		cue = &"blast_double" if event.blast_multiplier > 1 else &"blast_normal"
+		cue = &"blast_double" if event.blast_amount > 1 else &"blast_normal"
 	_audio.play_cue(cue)
 	var changes: PackedStringArray = []
 	var tint := Color("#78e0ac") if event.healing else Color("#ff766b")
@@ -1101,7 +1209,7 @@ func _show_blast(event: Dictionary) -> void:
 			else:
 				changes.append("%s的生命已满" % label)
 			_stage.flash(target.seat, target.health, tint)
-	_stage.play_blast(event.healing, event.blast_multiplier > 1, pace)
+	_stage.play_blast(event.healing, event.blast_amount > 1, pace)
 	_view.note("%s · %s" % ["治疗爆炸" if event.healing else "爆炸", "，".join(changes)])
 
 func _play_reactions(event: Dictionary) -> void:
@@ -1141,12 +1249,16 @@ func _play_reactions(event: Dictionary) -> void:
 		_view.note("椅子上只剩一道影子。")
 	await _pause(0.40)
 
-func _present_mode_change() -> void:
+func _present_mode_change(event: Dictionary) -> void:
+	if _mode_picker != null:
+		return
 	var title := "转入双人残局"
 	var detail := "场上只剩两人，启用 1v1 道具池。"
 	if _snapshot.mode == Config.Mode.LANDLORD:
 		title = "转入斗地主"
-		detail = "%s成为地主%s。" % [_view.seat_name(_snapshot.landlord), "，获得黑色药水" if _snapshot.landlord_potion else ""]
+		detail = "新地主是%s%s。" % [_stage.seat_display_name(_snapshot.landlord, _snapshot.get("names", [])), "，获得黑色药水" if _snapshot.landlord_potion else ""]
+		detail += "\n地主当前生命翻倍，上限 %d。" % _snapshot.health_limits[_snapshot.landlord]
+		detail += "黑色药水取消本次回血。" if event.recovery_blocked else "平民恢复 1 点生命。"
 	_view.show_mode_banner(title, detail)
 	if lan_match:
 		var sequence := _lan.revision
