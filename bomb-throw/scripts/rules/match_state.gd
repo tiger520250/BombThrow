@@ -21,12 +21,12 @@ var recovery_blocked: bool = false
 var wards: Array[bool] = []
 var ward_used_this_turn := false
 
-func copy_turn() -> RefCounted:
+func copy_turn(copy_inventories := true) -> RefCounted:
 	var copy = get_script().new()
 	copy.health = health
 	copy.asleep = asleep
 	copy.wards = wards
-	copy.inventories = inventories.duplicate(true)
+	copy.inventories = inventories.duplicate(true) if copy_inventories else inventories
 	copy.outcome = outcome
 	copy.turn_id = turn_id
 	copy.holder = holder
@@ -51,6 +51,17 @@ func clear_turn_effects() -> void:
 	healing = false
 	recovery_blocked = false
 	ward_used_this_turn = false
+
+func finish_handoff(actor: int, landing: int) -> void:
+	if not glue:
+		extra_steps = 0
+	if asleep[actor] > 0 and health[actor] > 0:
+		asleep[actor] -= 1
+	if sleep_pending > 0 and health[actor] > 0:
+		asleep[actor] += sleep_pending
+	clear_turn_effects()
+	holder = landing
+	turn_id += 1
 
 func living_count() -> int:
 	var total: int = 0

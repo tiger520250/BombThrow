@@ -263,10 +263,6 @@ func end_turn(match_id: int, turn_id: int, actor: int) -> Array[Dictionary]:
 	var route: Array[int] = _route()
 	var landing: int = actor if route.is_empty() else route.back()
 	events.append({"kind": &"motion", "from": actor, "landing": landing, "path": route})
-	_state.holder = landing
-	_state.turn_id += 1
-	if not route.is_empty():
-		_state.extra_steps = 0
 	var delays_before := _bomb.delays
 	var exploded: bool = _bomb.resolve(_bomb_rng)
 	var eliminated: bool = false
@@ -275,14 +271,12 @@ func end_turn(match_id: int, turn_id: int, actor: int) -> Array[Dictionary]:
 		var blast: Dictionary = _resolve_blast(landing)
 		eliminated = blast.eliminated
 		events.append(blast)
-	if skipped and _state.health[actor] > 0:
-		_state.asleep[actor] -= 1
-	if _state.sleep_pending > 0 and _state.health[actor] > 0:
-		_state.asleep[actor] += _state.sleep_pending
-		events.append({"kind": &"asleep", "seat": actor, "count": _state.asleep[actor]})
+	var sleep_starts := _state.sleep_pending > 0 and _state.health[actor] > 0
 	var block_recovery: bool = eliminated and _state.recovery_blocked
 	_bomb.protected = not exploded and _state.water_next
-	_state.clear_turn_effects()
+	_state.finish_handoff(actor, landing)
+	if sleep_starts:
+		events.append({"kind": &"asleep", "seat": actor, "count": _state.asleep[actor]})
 	if not exploded:
 		events.append({"kind": &"safe", "seat": landing, "delayed": _bomb.delays > delays_before})
 		return events
@@ -418,9 +412,11 @@ func configure_turn_preview(view: Dictionary) -> void:
 	# The search receives its risk distribution separately from the live bomb.
 	_bomb = Bomb.new()
 
-func preview_holder_actions(state: State) -> Array[Dictionary]:
+func preview_holder_actions(state: State, allow_transfers := true) -> Array[Dictionary]:
 	_state = state
 	var options := _legal_items()
+	if not allow_transfers:
+		return options
 	var offered: Array[StringName] = []
 	for slot in gift_options(state.holder, Items.POT):
 		var item: StringName = state.inventories[state.holder][slot]
@@ -438,6 +434,26 @@ func preview_holder_action(state: State, action: Dictionary) -> Dictionary:
 	var used := use_item(_match_id, state.turn_id, actor, action.item, action.get("target", -1),
 		action.get("stolen", EMPTY_SLOT))
 	return {"state": _state} if not used.is_empty() else {}
+
+func preview_gift(state: State, actor: int, tool: StringName, slot: int) -> State:
+	_state = state.copy_turn()
+	if gift_item(_match_id, state.turn_id, actor, tool, slot).is_empty():
+		return null
+	return _state
+
+func preview_ward(state: State, actor: int) -> State:
+	_state = state.copy_turn()
+	_state.wards = state.wards.duplicate()
+	if place_ward(_match_id, state.turn_id, actor).is_empty():
+		return state
+	return _state
+
+func preview_safe_handoff(state: State, landing: int) -> State:
+	var next: State = state.copy_turn(false)
+	next.asleep = state.asleep.duplicate()
+	next.wards = state.wards.duplicate()
+	next.finish_handoff(state.holder, landing)
+	return next
 
 func _accepts(match_id: int, turn_id: int, actor: int) -> bool:
 	return (_state.outcome == &"" and match_id == _match_id

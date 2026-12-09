@@ -39,6 +39,8 @@ func _run() -> void:
 	_test_custom_rule_pools()
 	_test_balance_actions()
 	_test_npc_strategy()
+	_test_npc_transfer_forecast()
+	_test_npc_forecast_uses_own_traits()
 	_test_challenge_session()
 	await _test_main_scene()
 	await _test_mode_menu()
@@ -1660,6 +1662,8 @@ func _test_npc_strategy() -> void:
 	rules.start(config, 1, 47)
 	rules._state.holder = 1
 	rules._state.health.assign([2, 4, 4, 4])
+	for seat in [0, 2, 3]:
+		rules._state.inventories[seat].fill(&"")
 	rules._state.inventories[1] = [Items.BOOST, Items.DOUBLE]
 	_check(Npc.choose(rules.snapshot(), 100, passive).is_empty(),
 		"one boost cannot reach the vulnerable opponent and ordinary extra damage does not pay off")
@@ -1691,6 +1695,76 @@ func _test_npc_strategy() -> void:
 		and plan.reaction.get("gift_slot") == 1, "a non-holder can send a ward to a vulnerable teammate")
 	plan = Npc.plan_event(rules, rules.snapshot(), traits, rng, -1, true)
 	_check(plan.reaction.is_empty(), "the non-holder cannot start a clip transfer when the turn is closing")
+
+func _test_npc_transfer_forecast() -> void:
+	var rules := Rules.new()
+	var config := Config.new()
+	config.bomb_selection = Config.BombSelection.CHANCE
+	config.minimum_deal = 0
+	config.maximum_deal = 0
+	config.set_pool_item(Config.Mode.TEAM, false, Items.POT, true)
+	var giver := Vector4i(100, 100, 100, 50)
+	var teammate := Vector4i(100, 100, 0, 0)
+	var traits: Array[Vector4i] = [giver, teammate, teammate]
+	rules.start(config, 1, 47)
+	rules._state.holder = 2
+	rules._state.health.assign([4, 4, 2, 4])
+	rules._state.inventories[1] = [Items.CLIP, Items.BOOST]
+	rules._state.inventories[3] = [Items.BOOST, Items.DOUBLE, &""]
+	var view := rules.snapshot()
+	var plan := Npc.plan_event(rules, view, traits, Npc.decision_rng(10), -1, false)
+	_check(plan.reaction.get("item") == Items.CLIP and plan.reaction.get("gift_slot") == 1
+		and rules.snapshot() == view, "clip spots a teammate's extra-boost and stamp combo without touching the live table")
+	rules._write_slot(2, 0, Items.WARD)
+	plan = Npc.plan_event(rules, rules.snapshot(), traits, Npc.decision_rng(10), -1, false)
+	_check(plan.reaction.is_empty(), "an enemy ward that stops the combo makes the clip transfer unprofitable")
+	rules._write_slot(2, 0, &"")
+	rules._state.holder = 1
+	rules._state.extra_steps = 1
+	rules._state.inventories[1] = [Items.POT, Items.BOOST]
+	var action := Npc.choose(rules.snapshot(), 0, giver)
+	_check(action.get("item") == Items.POT and action.get("gift_slot") == 1,
+		"pot gives a second boost to the teammate who can combine it with a stamp")
+	config.mode = Config.Mode.DUEL
+	rules.start(config, 1, 47)
+	rules._state.holder = 1
+	rules._state.health.assign([4, 2])
+	rules._state.inventories[1] = [Items.WATER]
+	var bold := Vector4i(100, 100, 0, 100)
+	_check(Npc.choose(rules.snapshot(), 0, bold).is_empty(), "bold NPC accepts ordinary return damage")
+	rules._write_slot(0, 0, Items.DOUBLE)
+	_check(Npc.choose(rules.snapshot(), 0, bold).get("item") == Items.WATER,
+		"NPC protects against the enemy's lethal stamp on the next turn")
+
+func _test_npc_forecast_uses_own_traits() -> void:
+	var rules := Rules.new()
+	var config := Config.new()
+	config.bomb_selection = Config.BombSelection.CHANCE
+	config.minimum_deal = 0
+	config.maximum_deal = 0
+	rules.start(config, 1, 47)
+	rules._state.holder = 1
+	rules._state.health[2] = 1
+	rules._write_slot(1, 0, Items.DOUBLE)
+	rules._write_slot(2, 0, Items.WARD)
+	var cautious := Vector4i(100, 100, 0, 0)
+	var bold := Vector4i(100, 100, 0, 100)
+	var profiles: Array[Vector4i] = [cautious, cautious, bold]
+	var view := rules.snapshot()
+	var cautious_defender := Npc.plan_event(rules, view, profiles, Npc.decision_rng(10), -1, false)
+	profiles[1] = bold
+	var bold_defender := Npc.plan_event(rules, view, profiles, Npc.decision_rng(10), -1, false)
+	_check(cautious_defender.holder == bold_defender.holder,
+		"changing a defender's private traits leaves the holder's decision unchanged")
+	_check(cautious_defender.reaction.get("item") == Items.WARD and bold_defender.reaction.is_empty(),
+		"the defender's actual decision still uses their own traits")
+	var state := Npc._project(view)
+	var defender_risk := Npc._mean_risk(Npc._risk_samples(view, -1))
+	var cautious_forecast := Npc._forecast_context(view, 1, cautious)
+	var bold_forecast := Npc._forecast_context(view, 1, bold)
+	_check(Npc._forecast_ward(state, cautious_forecast, 2, defender_risk).wards[2]
+		and not Npc._forecast_ward(state, bold_forecast, 2, defender_risk).wards[2],
+		"the forecast uses the decision maker's own defensive threshold")
 
 func _simulate(match_seed: int, config: Config) -> StringName:
 	var rules := Rules.new()
