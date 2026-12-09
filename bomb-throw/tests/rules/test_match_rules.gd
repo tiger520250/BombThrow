@@ -576,12 +576,12 @@ func _test_sleep_expires_for_every_seat() -> void:
 		rules._bomb._fuse = fuse
 		_check(not rules.use_item(8, 0, 0, Items.SLEEP).is_empty()
 			and rules.snapshot().asleep == [0, 0], "R20 using sleep schedules immunity for the next turn")
-		rules.end_turn(8, 0, 0)
-		_check(rules.snapshot().asleep == [1, 0] and rules.snapshot().holder == 1,
-			"R20 the next turn is protected even if it starts with a new bomb")
-		_check(not rules.can_place_ward(0) and rules.discard_status(8, Vector2i(0, 1), Items.WARD, 0) == &"closed",
-			"R20 a sleeping non-holder cannot place a ward or discard")
+		var opening := rules.end_turn(8, 0, 0)
 		if fuse == 3:
+			_check(rules.snapshot().asleep == [1, 0] and rules.snapshot().holder == 1,
+				"R20 a safe handoff gives the next turn immunity")
+			_check(not rules.can_place_ward(0) and rules.discard_status(8, Vector2i(0, 1), Items.WARD, 0) == &"closed",
+				"R20 a sleeping non-holder cannot place a ward or discard")
 			_check(not rules.use_item(8, 1, 1, Items.GLUE).is_empty(), "opponent glues the bomb in place")
 			rules.end_turn(8, 1, 1)
 			_check(rules.snapshot().holder == 1 and rules.snapshot().asleep == [0, 0]
@@ -590,11 +590,22 @@ func _test_sleep_expires_for_every_seat() -> void:
 			_check(not events[1].affected[0].immune and events[1].affected[0].delta == -1,
 				"R20 the former sleeper takes damage on the third turn")
 		else:
+			_check(opening.back().kind == &"round" and opening.size() == 3
+				and rules.snapshot().asleep == [0, 0] and rules.snapshot().holder == 1,
+				"R20 replacing the bomb clears sleep without announcing a sleep activation")
+			_check(not rules.place_ward(8, 1, 0).is_empty(), "R20 the former sleeper can place a ward on the new bomb's first turn")
 			rules._bomb._fuse = 1
 			var events := rules.end_turn(8, 1, 1)
-			_check(events[1].affected[0].immune and events[1].affected[0].delta == 0
-				and rules.snapshot().asleep == [0, 0],
-				"R20 immunity covers the entire protected turn, including blast resolution")
+			_check(events[1].affected[0].warded and not events[1].affected[0].immune
+				and events[1].affected[0].delta == 0, "R20 the ward blocks damage on the first new turn")
+	rules.start(config, 8, 7)
+	rules._state.inventories[0] = [Items.SLEEP]
+	rules._bomb._fuse = 2
+	rules.use_item(8, 0, 0, Items.SLEEP)
+	rules.end_turn(8, 0, 0)
+	var protected_turn := rules.end_turn(8, 1, 1)
+	_check(protected_turn[1].affected[0].immune and rules.snapshot().asleep == [0, 0],
+		"R20 sleep covers the blast on the next turn of the same bomb and clears on replacement")
 
 func _test_stolen_clip_use() -> void:
 	var config := Config.new()

@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const WorkshopSkin = preload("res://scripts/ui/workshop_skin.gd")
 const MobileLayout = preload("res://scripts/ui/mobile_layout.gd")
+const POINTING_CURSOR_PATH := "res://assets/ui/branding/cursor_hand.png"
 const BUSES: Array[StringName] = [&"Master", &"Music", &"SFX"]
 const VOLUME_LABELS := ["总音量", "音乐", "音效"]
 const MAX_VOLUME := 150
@@ -36,6 +37,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 10
 	_mobile = MobileLayout.active()
+	if OS.has_feature("pc") and DisplayServer.get_name() != "headless" and ResourceLoader.exists(POINTING_CURSOR_PATH):
+		Input.set_custom_mouse_cursor(load(POINTING_CURSOR_PATH), Input.CURSOR_POINTING_HAND, Vector2(5, 3))
 	if _mobile:
 		get_window().content_scale_size = MobileLayout.DESIGN_SIZE
 		get_tree().auto_accept_quit = false

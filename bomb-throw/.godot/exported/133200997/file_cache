@@ -16,7 +16,7 @@ res://resources/match/prototype_match.tres::76fd298eb4af29414b045ee5e537c483::17
 res://resources/items/water_bottle.tres::c8baad3fca1537471cac8d1bf1e4f3e8::1796829539::res://.godot/exported/133200997/export-e57886013fecfdfbe276b2ba7bbb88bf-water_bottle.res
 res://resources/items/ward.tres::ce619f0f5adb503144c37a4354971491::1796829539::res://.godot/exported/133200997/export-44543a99f65f6dcd3fbd772ea7ec3456-ward.res
 res://resources/items/small_pot.tres::0ecb27c6880768424505bff5f2d133c9::1796829539::res://.godot/exported/133200997/export-5c8a901230ebd5dc4e709d68f6860f19-small_pot.res
-res://resources/items/sleeping_pill.tres::b344f9a7252a58646a064ae645059fa8::1796829539::res://.godot/exported/133200997/export-9d7a66020f22e2781fa8dc9bce5436bf-sleeping_pill.res
+res://resources/items/sleeping_pill.tres::be4c96fd3f318d63813932f9e1c4ce20::1796835179::res://.godot/exported/133200997/export-9d7a66020f22e2781fa8dc9bce5436bf-sleeping_pill.res
 res://resources/items/reverse_direction.tres::9aa5a93ce2f40e22581ed67432c25608::1796829539::res://.godot/exported/133200997/export-f3be58b15608c412616397b371a499b4-reverse_direction.res
 res://resources/items/magic_glove.tres::498a5ae536926bdf773dd1165aef9537::1796829539::res://.godot/exported/133200997/export-eb1b07cfc762e75b34388d664189fc32-magic_glove.res
 res://default_bus_layout.tres::d8dc3476038a57be74729c617fa605d1::1796829539::res://.godot/exported/133200997/export-19246414aa9fb561ced4b8dce477acec-default_bus_layout.res

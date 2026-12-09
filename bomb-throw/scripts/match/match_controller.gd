@@ -1168,7 +1168,7 @@ func _show_item_effect(result: Dictionary) -> void:
 			effect = "按当前落点，爆炸会为%s回血" % recipients if _snapshot.healing else (
 				"按当前落点，爆炸会命中%s" % recipients)
 		Items.SLEEP:
-			effect = "若存活，下个回合进入假死并免伤"
+			effect = "若本轮继续，下回合假死并免伤"
 		Items.HEAL:
 			effect = "本回合爆炸改为回血"
 		Items.BLOCK:

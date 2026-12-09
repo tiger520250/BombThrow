@@ -346,7 +346,7 @@ func end_turn(match_id: int, turn_id: int, actor: int) -> Array[Dictionary]:
 		var blast: Dictionary = _resolve_blast(landing)
 		eliminated = blast.eliminated
 		events.append(blast)
-	var sleep_starts := _state.sleep_pending > 0 and _state.health[actor] > 0
+	var sleep_starts := not exploded and _state.sleep_pending > 0 and _state.health[actor] > 0
 	var block_recovery: bool = eliminated and _state.recovery_blocked
 	_bomb.protected = not exploded and _state.water_next
 	_state.finish_handoff(actor, landing)
@@ -571,6 +571,7 @@ func _start_round(heal: bool, blocked: bool = false, promoted: int = -1) -> Dict
 	_state.round_number += 1
 	_state.holder = _state.starter
 	_state.direction = 1
+	_state.asleep.fill(0)
 	_state.wards.fill(false)
 	var deal: int = _deal_rng.randi_range(_config.minimum_deal, _config.maximum_deal)
 	var added: Array[int] = []
