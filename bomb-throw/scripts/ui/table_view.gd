@@ -9,7 +9,8 @@ signal discard_requested
 signal resume_turn_requested
 signal ward_requested
 signal mode_confirmed
-signal clip_requested
+signal clip_recipient_requested(seat: int)
+signal leave_spectating_requested
 
 const WorkshopSkin = preload("res://scripts/ui/workshop_skin.gd")
 const MobileLayout = preload("res://scripts/ui/mobile_layout.gd")
@@ -17,6 +18,7 @@ const ItemDefinition = preload("res://scripts/data/item_definition.gd")
 const Config = preload("res://scripts/data/match_config.gd")
 const Bomb = preload("res://scripts/rules/bomb_rules.gd")
 const Items = preload("res://scripts/rules/item_rules.gd")
+const Rules = preload("res://scripts/rules/match_rules.gd")
 @onready var _bottom: VBoxContainer = $Bottom
 
 var _mode: Config.Mode
@@ -37,6 +39,7 @@ var _detail_body: Label
 var _item_panel: PanelContainer
 var _item_icon: TextureRect
 var _item_context: Label
+var _clip_recipients: HBoxContainer
 var _info_tween: Tween
 var _action: Button
 var _items: Dictionary = {}
@@ -48,13 +51,15 @@ var _intro_detail: Label
 var _confirm: Button
 var _menu: Button
 var _cash_out: Button
+var _leave_spectating: Button
+var _spectating := false
 var _choices: HBoxContainer
 var _observe: Button
 var _discard: Button
 var _resume_turn: Button
 var _ward: Button
-var _clip: Button
 var _mobile := false
+var _mobile_top: VBoxContainer
 var _lan_match := false
 var _lan_names: Array[String] = []
 var _notice_button: Button
@@ -63,12 +68,16 @@ var _mode_banner: PanelContainer
 
 func _ready() -> void:
 	_mobile = MobileLayout.active()
-	if _mobile:
-		resized.connect(_position_mobile_hud)
+	resized.connect(_position_hud)
 	theme = WorkshopSkin.create()
+	_mobile_top = VBoxContainer.new()
+	_mobile_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_mobile_top)
 	_activity_panel = PanelContainer.new()
 	_activity_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bottom.add_child(_activity_panel)
+	_feedback_parent().add_child(_activity_panel)
+	if _mobile:
+		_compact_plate(_activity_panel)
 	var feedback := VBoxContainer.new()
 	feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_activity_panel.add_child(feedback)
@@ -82,8 +91,8 @@ func _ready() -> void:
 	_build_item_panel()
 	_build_round_intro()
 	_build_status_strip()
-	if _mobile:
-		_position_mobile_hud()
+	_bottom.visibility_changed.connect(func() -> void: _mobile_top.visible = _bottom.visible)
+	_position_hud()
 	_note_timer = Timer.new()
 	_note_timer.one_shot = true
 	_note_timer.timeout.connect(func() -> void: note(""))
@@ -115,6 +124,7 @@ func show_mode_banner(title: String, message: String) -> void:
 	_notice_button = _strip_button(rows, "确定", func() -> void: mode_confirmed.emit())
 	_notice_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_notice_button.custom_minimum_size.x = 126
+	_notice_button.show()
 	_notice_button.grab_focus()
 
 func notice_progress(confirmed: bool, count: int, total: int, seconds: int) -> void:
@@ -131,17 +141,34 @@ func hide_mode_banner() -> void:
 		_mode_banner.queue_free()
 		_mode_banner = null
 
-func _position_mobile_hud() -> void:
+func _position_hud() -> void:
 	var bounds := MobileLayout.safe_rect(self)
-	_bottom.offset_left = maxf(0.0, bounds.position.x - size.x * _bottom.anchor_left)
-	_bottom.offset_right = minf(0.0, bounds.end.x - size.x * _bottom.anchor_right)
-	_bottom.offset_bottom = bounds.end.y - size.y
-	_intro.offset_bottom = bounds.end.y - size.y - 16.0
+	if _mobile:
+		_bottom.offset_left = maxf(0.0, bounds.position.x - size.x * _bottom.anchor_left)
+		_bottom.offset_right = minf(0.0, bounds.end.x - size.x * _bottom.anchor_right)
+		_bottom.offset_bottom = bounds.end.y - size.y
+		_intro.offset_bottom = bounds.end.y - size.y - 16.0
+	var width := minf(740.0, maxf(200.0, bounds.size.x - 260.0))
+	_mobile_top.position = Vector2(bounds.get_center().x - width * 0.5, bounds.position.y)
+	_mobile_top.size.x = width
+
+func _feedback_parent() -> VBoxContainer:
+	return _mobile_top if _mobile else _bottom
+
+func _compact_plate(plate: PanelContainer) -> void:
+	var frame := plate.get_theme_stylebox("panel").duplicate() as StyleBox
+	frame.content_margin_top = 4
+	frame.content_margin_bottom = 4
+	frame.content_margin_left = 16
+	frame.content_margin_right = 16
+	plate.add_theme_stylebox_override("panel", frame)
 
 func _build_status_strip() -> void:
 	var plate := PanelContainer.new()
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bottom.add_child(plate)
+	if _mobile:
+		_compact_plate(plate)
 	var strip := HBoxContainer.new()
 	strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -149,11 +176,13 @@ func _build_status_strip() -> void:
 	plate.add_child(strip)
 	var summary := VBoxContainer.new()
 	summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	summary.custom_minimum_size.x = 160
+	summary.custom_minimum_size.x = 142 if _mobile else 160
+	if _mobile:
+		summary.add_theme_constant_override("separation", 0)
 	strip.add_child(summary)
 	_player_identity = _label(summary, "", 15, WorkshopSkin.PAPER)
 	_player_identity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_player_status = _label(summary, "", 18, Color("#d4e5ce"))
+	_player_status = _label(summary, "", 15 if _mobile else 18, Color("#d4e5ce"))
 	_prize_total = _label(summary, "", 15, Color("#f5cf88"))
 	_prize = _label(summary, "", 14, Color("#d6c7a7"))
 	_prize.hide()
@@ -161,8 +190,10 @@ func _build_status_strip() -> void:
 	numbers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	numbers.alignment = BoxContainer.ALIGNMENT_CENTER
 	numbers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _mobile:
+		numbers.add_theme_constant_override("separation", 0)
 	strip.add_child(numbers)
-	_turn = _label(numbers, "", 20, Color("#f0e3bd"))
+	_turn = _label(numbers, "", 17 if _mobile else 20, Color("#f0e3bd"))
 	_turn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_risk = _label(numbers, "", 14, Color("#d8d5bd"))
 	_risk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -172,13 +203,15 @@ func _build_status_strip() -> void:
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	strip.add_child(controls)
 	_ward = _quick_slot(controls, "护符", func() -> void: ward_requested.emit())
-	_clip = _quick_slot(controls, "筹码夹", func() -> void: clip_requested.emit())
 	_observe = _strip_button(controls, "不观察对手行动", func() -> void: observation_requested.emit())
 	_observe.custom_minimum_size.x = 132
+	if _mobile:
+		_observe.custom_minimum_size.x = 86
 	_resume_turn = _strip_button(controls, "返回行动", func() -> void: resume_turn_requested.emit())
 	_action = _strip_button(controls, "再来一局", func() -> void: restart_requested.emit())
 	_menu = _strip_button(controls, "更换玩法", func() -> void: mode_change_requested.emit())
 	_cash_out = _strip_button(controls, "带钱离场", func() -> void: cash_out_requested.emit())
+	_leave_spectating = _strip_button(controls, "退出对局", func() -> void: leave_spectating_requested.emit())
 
 func _strip_button(row: Container, caption: String, callback: Callable) -> Button:
 	var button := Button.new()
@@ -201,24 +234,23 @@ func _quick_slot(row: HBoxContainer, label: String, callback: Callable) -> Butto
 	button.tooltip_text = label
 	return button
 
-func show_quick_items(visible_now: bool, clip_visible: bool, inventory: Array, ward_enabled: bool, clip_enabled: bool) -> void:
-	_ward.visible = visible_now
-	_clip.visible = visible_now and clip_visible
+func show_ward_control(visible_now: bool, inventory: Array, ward_enabled: bool) -> void:
+	_ward.visible = visible_now and (not _mobile or inventory.has(Items.WARD))
 	_ward.icon = _items[Items.WARD].icon if inventory.has(Items.WARD) else null
-	_clip.icon = _items[Items.CLIP].icon if inventory.has(Items.CLIP) else null
 	_ward.disabled = not ward_enabled
-	_clip.disabled = not clip_enabled
 
 func _build_item_panel() -> void:
 	_item_panel = PanelContainer.new()
 	_item_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bottom.add_child(_item_panel)
+	_feedback_parent().add_child(_item_panel)
+	if _mobile:
+		_compact_plate(_item_panel)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 14)
 	_item_panel.add_child(row)
 	_item_icon = TextureRect.new()
-	_item_icon.custom_minimum_size = Vector2(52, 47)
+	_item_icon.custom_minimum_size = Vector2(36, 34) if _mobile else Vector2(52, 47)
 	_item_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_item_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_item_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -232,7 +264,7 @@ func _build_item_panel() -> void:
 	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	heading.add_theme_constant_override("separation", 12)
 	copy.add_child(heading)
-	_selection = _label(heading, "", 21, Color("#ffe4ad"))
+	_selection = _label(heading, "", 18 if _mobile else 21, Color("#ffe4ad"))
 	_selection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_item_context = _label(heading, "", 13, Color("#b5c0ab"))
 	_item_context.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -258,7 +290,11 @@ func _build_item_panel() -> void:
 	_detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_body.add_theme_constant_override("line_spacing", 5)
 	_detail_body.hide()
-	copy.add_theme_constant_override("separation", 6)
+	_clip_recipients = HBoxContainer.new()
+	_clip_recipients.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clip_recipients.hide()
+	copy.add_child(_clip_recipients)
+	copy.add_theme_constant_override("separation", 0 if _mobile else 6)
 	_selection.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_selection.hide()
@@ -368,14 +404,19 @@ func show_state(view: Dictionary, locked: bool, reading: int) -> void:
 	_player_identity.text = identity + (" · " + role if role else "")
 	_player_identity.tooltip_text = _player_identity.text
 	var hp: int = view.health[0]
+	_spectating = hp <= 0 and not finished
+	_leave_spectating.visible = _spectating
 	_player_status.text = "生命 %d/%d" % [hp, view.health_limits[0]] if hp > 0 else ("已出局" if finished else "出局 · 观战中")
 	_player_status.modulate = Color("#ffb398") if hp == 1 else Color.WHITE
 	if hp > 0 and view.asleep[0] > 0:
-		_player_status.text += " · 假死 ×%d" % view.asleep[0]
+		_player_status.text += " · 假死"
 	_risk.visible = not finished and view.ticks == 0
 	if _risk.visible:
 		_risk.text = ("定时炸弹 · " + _timed_range(view) if view.bomb == &"timed"
 			else "概率炸弹 · 本回合爆炸概率 %d%%" % Bomb.INITIAL_PROBABILITY)
+		if _mobile:
+			_risk.text = ("定时 · 第 %d～%d 回合可能爆炸" % [view.living + view.fuse_delay, view.living * 2 + view.fuse_delay]
+				if view.bomb == &"timed" else "概率 · 爆炸率 %d%%" % Bomb.INITIAL_PROBABILITY)
 	_reading.visible = reading >= 0 and not finished
 	if _reading.visible:
 		_reading.text = "本回合的爆炸概率为 %d%%。" % reading
@@ -385,8 +426,8 @@ func show_state(view: Dictionary, locked: bool, reading: int) -> void:
 	_prize.visible = finished and not _lan_match
 	_action.visible = finished
 	_action.disabled = locked or not finished
-	_menu.visible = finished
-	_menu.disabled = locked
+	_menu.visible = finished or (_spectating and not _lan_match)
+	_menu.disabled = locked and not _spectating
 	_cash_out.visible = finished and not _lan_match
 	_cash_out.disabled = locked
 
@@ -418,6 +459,11 @@ func note(message: String) -> void:
 func _update_feedback() -> void:
 	_activity_panel.visible = _reading.visible or (not _activity.text.is_empty() and not _item_panel.visible)
 	_activity.visible = not _activity.text.is_empty() and not _item_panel.visible
+	if not _mobile:
+		var parent := _mobile_top if _item_panel.visible and _activity_panel.visible else _bottom
+		if _activity_panel.get_parent() != parent:
+			_activity_panel.reparent(parent, false)
+			parent.move_child(_activity_panel, 0)
 
 func seat_name(seat: int) -> String:
 	if seat in range(_lan_names.size()):
@@ -426,19 +472,42 @@ func seat_name(seat: int) -> String:
 		return "地主" if seat == _landlord else "平民 %d" % seat
 	return Config.seat_label(_mode, seat)
 
-func show_discard_controls(can_switch: bool, browsing: bool, can_discard: bool,
+func show_discard_controls(can_switch: bool, fixed_view: bool, can_discard: bool,
 		can_resume: bool) -> void:
-	_observe.visible = not _finished
+	_observe.visible = not _finished and not _spectating
 	_observe.disabled = not can_switch
-	if _mode == Config.Mode.TEAM:
-		_observe.text = "观察其他席" if browsing else "不观察其他席"
-	else:
-		_observe.text = "观察对手" if browsing else "不观察对手行动"
+	_observe.text = "恢复观察" if fixed_view else ("固定视角" if _mobile else "不观察对手行动")
 	_discard.visible = can_discard and _item_panel.visible
 	_resume_turn.visible = can_resume
 
+func show_item_definition(item: ItemDefinition, context := "", message := "") -> void:
+	show_item_info(item.label, item.short_description(message), item.icon, context, item.detailed_description)
+
+func show_clip_recipients(seats: Array, view: Dictionary) -> void:
+	for seat in range(1, view.health.size()):
+		if view.health[seat] <= 0:
+			continue
+		var slots: Array = view.inventories[seat].slice(0, Rules.SLOT_COUNT)
+		var full: bool = slots.size() - slots.count(&"") >= view.inventory_limit
+		if not full and seat not in seats:
+			continue
+		var name := seat_name(seat)
+		var caption := name + "（没空位）" if full else name
+		var button := _strip_button(_clip_recipients, caption, func() -> void:
+			clip_recipient_requested.emit(seat))
+		button.disabled = full
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.tooltip_text = caption if full else "送给%s" % name
+		button.show()
+	_clip_recipients.show()
+
 func show_item_info(title: String, description: String = "", icon: Texture2D = null,
 		context: String = "", details: String = "") -> void:
+	_clip_recipients.hide()
+	for button in _clip_recipients.get_children():
+		_clip_recipients.remove_child(button)
+		button.queue_free()
 	var entering := not _item_panel.visible and not title.is_empty()
 	if _info_tween and title.is_empty():
 		_info_tween.kill()

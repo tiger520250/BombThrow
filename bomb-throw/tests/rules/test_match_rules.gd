@@ -33,18 +33,76 @@ func _run() -> void:
 	_test_blast_effects()
 	_test_stamp_stacking()
 	_test_sleep_and_theft()
+	_test_sleep_expires_for_every_seat()
+	_test_stolen_clip_use()
 	_test_discard_rules()
 	_test_discard_routes()
 	_test_modes()
+	_test_landlord_water()
+	_test_solo_duel_round_starter()
 	_test_custom_rule_pools()
 	_test_balance_actions()
 	_test_npc_strategy()
 	_test_challenge_session()
 	await _test_main_scene()
+	await _test_spectator_controls()
+	await _test_fixed_opponent_camera()
 	await _test_mode_menu()
+	await _test_unlimited_turns()
 	await _test_pause_menu()
 	print("BombThrow: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures else 0)
+
+func _test_unlimited_turns() -> void:
+	var menu_scene: PackedScene = load(ProjectSettings.get_setting("application/run/main_scene"))
+	var menu := menu_scene.instantiate()
+	root.add_child(menu)
+	current_scene = menu
+	menu._mode_buttons[Config.Mode.DUEL].pressed.emit()
+	menu._settings_button.pressed.emit()
+	var panel = menu._rule_panel
+	_check(panel.turn_time.selected == 0 and panel.turn_time.get_item_text(1) == "不限时",
+		"table rules default to timed turns and offer unlimited time")
+	panel.turn_time.select(1)
+	panel.turn_time.item_selected.emit(1)
+	panel.draft.bomb_selection = Config.BombSelection.TIMED
+	panel.applied.emit(panel.draft)
+	menu._start_button.pressed.emit()
+	var table := current_scene as Match
+	table.pace = 0.005
+	while table._locked:
+		if table._view._intro.visible:
+			if table._view._choices.visible:
+				table._view._choices.get_child(0).pressed.emit()
+			else:
+				table._view._confirm.pressed.emit()
+		await process_frame
+	var turn: int = table._snapshot.turn_id
+	table._process(60.0)
+	_check(table.config.unlimited_turn_time and table._snapshot.turn_id == turn
+		and table._stage._counter_time.text == "你 · 不限时" and table._can_press_turn_button(),
+		"an unlimited turn stays open after the regular timeout")
+	table._rules._write_slot(0, 0, Items.GLUE)
+	table._rules._write_slot(0, 1, Items.INSPECT)
+	table._snapshot = table._rules.snapshot()
+	table._refresh()
+	_click_table(table, Vector2i(0, 0))
+	_click_table(table, Vector2i(0, 0))
+	table._process(60.0)
+	_check(table._snapshot.glued and table._snapshot.turn_id == turn
+		and table._stage._counter_time.text == "你 · 不限时", "using an item keeps the turn unlimited")
+	_click_table(table, Vector2i(0, 1))
+	table._view._discard.pressed.emit()
+	_check(table._cabinet.visible and table._cabinet._clock.text == "轮到你了 · 不限时"
+		and table._cabinet._cancel.text == "返回行动", "the discard cabinet shows the unlimited player turn")
+	table._cancel_discard()
+	_press_turn_button(table)
+	while table._locked:
+		await process_frame
+	_check(table._snapshot.turn_id == turn + 1 and table._can_press_turn_button(),
+		"manual handoff resolves once and a new unlimited turn opens")
+	table.queue_free()
+	await process_frame
 
 func _test_pause_menu() -> void:
 	var settings_menu = root.get_node("PauseMenu")
@@ -61,25 +119,33 @@ func _test_pause_menu() -> void:
 	_press_escape()
 	_check(paused and settings_menu._overlay.visible and settings_menu._title.text == "设置",
 		"escape opens settings over mode configuration")
+	_check(settings_menu._quit_button.get_index() < settings_menu._home_button.get_index()
+		and settings_menu._continue_button.get_node(settings_menu._continue_button.focus_next) == settings_menu._quit_button,
+		"exit appears before return to menu in both layout and keyboard order")
+	for slider: HSlider in settings_menu._volume_sliders:
+		_check(slider.min_value == 0 and slider.max_value == 150, "volume supports the full 0–150% range")
 	settings_menu._volume_sliders[0].value = 70
-	settings_menu._volume_sliders[1].value = 35
+	settings_menu._volume_sliders[1].value = 150
 	settings_menu._volume_sliders[2].value = 0
 	settings_menu._speed_buttons[3].pressed.emit()
 	var master := AudioServer.get_bus_index(&"Master")
 	var music := AudioServer.get_bus_index(&"Music")
 	var effects := AudioServer.get_bus_index(&"SFX")
-	_check(is_equal_approx(AudioServer.get_bus_volume_db(master),
+	_check(is_equal_approx(settings_menu._bus_defaults[0], linear_to_db(1.3))
+		and is_equal_approx(AudioServer.get_bus_volume_db(master),
 		settings_menu._bus_defaults[0] + linear_to_db(0.7))
 		and is_equal_approx(AudioServer.get_bus_volume_db(music),
-		settings_menu._bus_defaults[1] + linear_to_db(0.35))
+		settings_menu._bus_defaults[1] + linear_to_db(1.5))
 		and AudioServer.is_bus_mute(effects), "volume sliders change the three audio buses")
 	_check(is_equal_approx(Engine.time_scale, 1.0), "changing speed leaves menu animation at normal pace")
 	_press_escape()
 	_check(not paused and not settings_menu._overlay.visible and menu._start_button.has_focus(),
 		"escape resumes and restores the focused control")
 	var settings := ConfigFile.new()
-	_check(settings.load(test_path) == OK and settings.get_value("audio", "Music", -1) == 35
+	_check(settings.load(test_path) == OK and settings.get_value("audio", "Music", -1) == 150
 		and settings.get_value("gameplay", "speed_index", -1) == 3, "settings are saved on resuming")
+	settings_menu._load_settings()
+	_check(settings_menu._volumes[1] == 150, "volume settings above 100% survive loading")
 	menu._start_button.pressed.emit()
 	var match_scene := current_scene as Match
 	_check(match_scene != null and is_equal_approx(Engine.time_scale, 2.0), "match uses the selected speed")
@@ -194,8 +260,9 @@ func _test_timed_round() -> void:
 		_check(events[2].seat == starter, "R02 rotates from the previous round starter")
 		for seat in range(4):
 			var old_health: int = hit.health if seat == view.landing else view.health[seat]
-			_check(new_view.health[seat] - events[2].restored[seat] >= old_health
-				and new_view.health[seat] <= Rules.HEALTH_LIMIT
+			var before_recovery := mini(8, 2 * old_health) if seat == events[2].promoted else old_health
+			_check(new_view.health[seat] == before_recovery + events[2].restored[seat]
+				and new_view.health[seat] <= new_view.health_limits[seat]
 				and (events[1].eliminated or new_view.health[seat] == old_health), "R03/R04 healing depends on elimination")
 		_check(new_view.round == view.round + 1 and new_view.direction == 1, "R02 new round resets direction")
 		round_seen += 1
@@ -214,8 +281,23 @@ func _test_round_boundaries() -> void:
 	var events: Array[Dictionary] = rules.end_turn(1, 0, 1)
 	var view: Dictionary = rules.snapshot()
 	_check(events[1].seat == 2 and events[1].eliminated, "R03 eliminates the landing seat")
-	_check(view.holder == 3 and view.health == [6, 5, 0, 3] and view.landlord == 0,
-		"R02/R03 promotion before recovery, with normal starter rotation")
+	_check(view.holder == 3 and view.health == [4, 4, 0, 2] and view.landlord == 0
+		and view.health_limits == [8, 6, 6, 6] and events[2].restored == [0, 1, 0, 1],
+		"R02/R03 promotion doubles the new landlord, heals civilians once and rotates the starter")
+	rules._state.holder = 3
+	rules._state.health[0] = 7
+	rules._state.healing = true
+	rules._state.blast_amount = 2
+	rules._bomb._fuse = 1
+	rules.end_turn(1, view.turn_id, 3)
+	_check(rules.snapshot().health[0] == 8, "R26 healing uses the promoted landlord's cap")
+	rules.start(config, 1, 27)
+	rules._state.health.assign([2, 1, 6, 5])
+	rules._state.recovery_blocked = true
+	events = rules.forfeit(1)
+	view = rules.snapshot()
+	_check(view.health == [2, 0, 6, 8] and view.health_limits == [6, 6, 6, 8]
+		and events.back().healed.is_empty(), "promotion after a forfeit caps doubled health even when recovery is blocked")
 	for living in range(2, 5):
 		var lengths: Dictionary = {}
 		for seed in range(120):
@@ -279,6 +361,19 @@ func _test_deal() -> void:
 	var view: Dictionary = rules.snapshot()
 	_check(event.dealt == [5, 1, 0, 3], "R11 shared allowance clamped per inventory")
 	_check(view.inventories[1][0] == Items.INSPECT and view.inventories[1].size() == 8, "R11 keeps old items")
+	var pool: Array[StringName] = [Items.WATER, Items.GLUE]
+	for copies in [1, 2, 3, 4]:
+		var inventory: Array = []
+		inventory.resize(copies)
+		inventory.fill(Items.WATER)
+		var water_draws := 0
+		var draws := 10000
+		rules._deal_rng.seed = 812
+		for draw in draws:
+			water_draws += int(rules._draw_item(pool, inventory) == Items.WATER)
+		var weight := pow(0.5, copies - 1)
+		_check(absf(float(water_draws) / draws - weight / (1.0 + weight)) < 0.02,
+			"each additional held copy halves the next draw weight")
 
 func _test_probability() -> void:
 	var rules := Rules.new()
@@ -379,7 +474,7 @@ func _test_blast_effects() -> void:
 		rules.use_item(6, 0, 0, item)
 	rules._bomb._fuse = 1
 	var events: Array[Dictionary] = rules.end_turn(6, 0, 0)
-	_check(events[1].blast_multiplier == 2 and events[1].affected.size() == 2 and events[1].affected[0].delta == -2
+	_check(events[1].blast_amount == 2 and events[1].affected.size() == 2 and events[1].affected[0].delta == -2
 		and events[1].affected[1].delta == -2, "R17 deflection applies doubled damage to both neighbors")
 	_check(rules.snapshot().outcome == &"lost" and rules.snapshot().health == [0, 1, 0],
 		"R17 resolve both targets before deciding outcome")
@@ -400,7 +495,7 @@ func _test_blast_effects() -> void:
 		rules.use_item(6, 0, 0, item)
 	rules._bomb._fuse = 1
 	events = rules.end_turn(6, 0, 0)
-	_check(events[1].healing and events[1].blast_multiplier == 2 and events[1].affected.size() == 1
+	_check(events[1].healing and events[1].blast_amount == 2 and events[1].affected.size() == 1
 		and events[1].affected[0].seat == 0 and events[1].affected[0].delta == 1,
 		"R17 healing caps HP and deduplicates neighbors at two seats")
 	_check(rules.snapshot().round == 2 and not rules.snapshot().healing, "R17 healing blast still ends the round")
@@ -413,14 +508,14 @@ func _test_stamp_stacking() -> void:
 	rules.start(config, 16, 7)
 	rules._state.health.assign([12, 12])
 	rules._state.inventories[0] = [Items.DOUBLE, Items.DOUBLE, Items.DOUBLE]
-	for multiplier in [2, 4, 8]:
+	for multiplier in [2, 3, 4]:
 		_check(not rules.use_item(16, 0, 0, Items.DOUBLE).is_empty()
-			and rules.snapshot().blast_multiplier == multiplier, "stamp stacks to ×%d" % multiplier)
+			and rules.snapshot().blast_amount == multiplier, "stamp increases blast amount to %d" % multiplier)
 	rules._bomb._fuse = 1
 	var events := rules.end_turn(16, 0, 0)
-	_check(events[1].blast_multiplier == 8 and events[1].affected[0].delta == -8,
-		"three stamps apply eight damage")
-	_check(rules.snapshot().blast_multiplier == 1, "stamp multiplier clears after an explosion")
+	_check(events[1].blast_amount == 4 and events[1].affected[0].delta == -4,
+		"three stamps apply four damage")
+	_check(rules.snapshot().blast_amount == 1, "stamp multiplier clears after an explosion")
 	rules.start(config, 17, 7)
 	rules._state.health.assign([12, 3])
 	rules._state.inventories[0] = [Items.DOUBLE, Items.DOUBLE, Items.HEAL]
@@ -428,14 +523,14 @@ func _test_stamp_stacking() -> void:
 		rules.use_item(17, 0, 0, item)
 	rules._bomb._fuse = 1
 	events = rules.end_turn(17, 0, 0)
-	_check(events[1].healing and events[1].affected[0].delta == 4, "two stamps apply four healing")
+	_check(events[1].healing and events[1].affected[0].delta == 3, "two stamps apply three healing")
 	rules.start(config, 18, 7)
 	rules._state.inventories[0] = [Items.DOUBLE, Items.DOUBLE]
 	rules.use_item(18, 0, 0, Items.DOUBLE)
 	rules.use_item(18, 0, 0, Items.DOUBLE)
 	rules._bomb._fuse = 9
 	rules.end_turn(18, 0, 0)
-	_check(rules.snapshot().blast_multiplier == 1, "stamp multiplier clears after a safe handoff")
+	_check(rules.snapshot().blast_amount == 1, "stamp multiplier clears after a safe handoff")
 
 func _test_sleep_and_theft() -> void:
 	var rules := Rules.new()
@@ -455,18 +550,86 @@ func _test_sleep_and_theft() -> void:
 	_check(rules.snapshot().healing and rules.snapshot().inventories[1] == [Items.GLOVE, &"", &""],
 		"R19 stolen effects are applied to the thief immediately")
 	rules.use_item(7, 0, 0, Items.SLEEP)
-	rules.use_item(7, 0, 0, Items.SLEEP)
+	_check(rules.use_item(7, 0, 0, Items.SLEEP).is_empty()
+		and rules.snapshot().inventories[0].count(Items.SLEEP) == 1, "R20 sleep does not stack")
 	rules.use_item(7, 0, 0, Items.GLUE)
 	rules._bomb._fuse = 2
 	rules.end_turn(7, 0, 0)
-	_check(rules.snapshot().asleep[0] == 2 and rules.snapshot().legal_items.is_empty(),
-		"R20 sleep stacks after settlement and prevents action")
-	rules._state.asleep[1] = 1
+	_check(rules.snapshot().asleep[0] == 1 and rules.snapshot().legal_items.is_empty(),
+		"R20 sleep prevents action when the user still holds the bomb")
 	var events: Array[Dictionary] = rules.end_turn(7, 1, 0)
-	_check(events[0].kind == &"skipped" and events[1].landing == 1 and events[2].affected[0].immune,
-		"R20 sleeping holder auto-passes to a valid, potentially sleeping target")
-	_check(rules.snapshot().asleep == [0, 0] and rules.snapshot().health == [4, 4],
-		"R20 a new bomb wakes every surviving seat")
+	_check(events[0].kind == &"skipped" and events[1].landing == 1 and events[2].affected[0].delta == -1,
+		"R20 sleeping holder auto-passes and the awake target takes damage")
+	_check(rules.snapshot().asleep == [0, 0], "R20 sleep expires after the automatic handoff")
+
+func _test_sleep_expires_for_every_seat() -> void:
+	var rules := Rules.new()
+	var config := Config.new()
+	config.mode = Config.Mode.DUEL
+	config.bomb_selection = Config.BombSelection.TIMED
+	for fuse in [3, 1]:
+		rules.start(config, 8, 7)
+		rules._state.inventories[0] = [Items.SLEEP, Items.WARD]
+		rules._state.inventories[1] = [Items.GLUE]
+		rules._bomb._fuse = fuse
+		_check(not rules.use_item(8, 0, 0, Items.SLEEP).is_empty()
+			and rules.snapshot().asleep == [0, 0], "R20 using sleep schedules immunity for the next turn")
+		rules.end_turn(8, 0, 0)
+		_check(rules.snapshot().asleep == [1, 0] and rules.snapshot().holder == 1,
+			"R20 the next turn is protected even if it starts with a new bomb")
+		_check(not rules.can_place_ward(0) and rules.discard_status(8, Vector2i(0, 1), Items.WARD, 0) == &"closed",
+			"R20 a sleeping non-holder cannot place a ward or discard")
+		if fuse == 3:
+			_check(not rules.use_item(8, 1, 1, Items.GLUE).is_empty(), "opponent glues the bomb in place")
+			rules.end_turn(8, 1, 1)
+			_check(rules.snapshot().holder == 1 and rules.snapshot().asleep == [0, 0]
+				and rules.can_place_ward(0), "R20 sleep expires on a turn where the user never holds the bomb")
+			var events := rules.end_turn(8, 2, 1)
+			_check(not events[1].affected[0].immune and events[1].affected[0].delta == -1,
+				"R20 the former sleeper takes damage on the third turn")
+		else:
+			rules._bomb._fuse = 1
+			var events := rules.end_turn(8, 1, 1)
+			_check(events[1].affected[0].immune and events[1].affected[0].delta == 0
+				and rules.snapshot().asleep == [0, 0],
+				"R20 immunity covers the entire protected turn, including blast resolution")
+
+func _test_stolen_clip_use() -> void:
+	var config := Config.new()
+	config.mode = Config.Mode.TEAM
+	var rules := Rules.new()
+	rules.start(config, 7, 7)
+	rules._state.inventories[0] = [Items.GLOVE, Items.DOUBLE]
+	rules._state.inventories[1] = [Items.CLIP]
+	var result: Dictionary = rules.use_item(7, 0, 0, Items.GLOVE, 1, Items.CLIP)
+	_check(result.event.get("gift_ready", false) and not result.event.get("destroyed", false)
+		and rules.snapshot().inventories[0][0] == Items.CLIP
+		and rules.clip_options(0).get(1, []).has(1),
+		"a stolen clip enters the glove slot only to be used at once")
+	var gift: Dictionary = rules.gift_item(7, 0, 0, Items.CLIP, 1, 1)
+	_check(gift.get("gift") == Items.DOUBLE and rules.snapshot().inventories[0][0] == Rules.EMPTY_SLOT
+		and rules.snapshot().inventories[1].has(Items.DOUBLE),
+		"the stolen clip is consumed by its immediate gift")
+	rules.start(config, 7, 8)
+	rules._state.inventories[0] = [Items.GLOVE]
+	rules._state.inventories[1] = [Items.CLIP]
+	result = rules.use_item(7, 0, 0, Items.GLOVE, 1, Items.CLIP)
+	_check(result.event.get("destroyed", false) and rules.snapshot().inventories[0][0] == Rules.EMPTY_SLOT
+		and rules.snapshot().inventories[1][0] == Rules.EMPTY_SLOT,
+		"a stolen clip with no gift is destroyed on the spot")
+
+func _test_solo_duel_round_starter() -> void:
+	var config := Config.new()
+	config.mode = Config.Mode.DUEL
+	var rules := Rules.new()
+	_check(rules.start(config, 1, 42).seat == 0 and rules._start_round(false).seat == 1,
+		"duel alternates round starters by default")
+	config.solo_duel_player_starts_rounds = true
+	var copy := Config.new()
+	copy.mode = Config.Mode.DUEL
+	copy.apply_table_settings(config.table_settings())
+	_check(rules.start(copy, 1, 42).seat == 0 and rules._start_round(false).seat == 0
+		and rules._start_round(false).seat == 0, "solo duel option starts each new bomb with the player")
 
 func _test_modes() -> void:
 	var landlord := Config.new()
@@ -554,10 +717,59 @@ func _test_modes() -> void:
 					return item == &"" or Config.DUEL_POOL.has(item)), "R25 duel deal excludes all four banned items")
 			rules._start_round(false)
 
+func _test_landlord_water() -> void:
+	var config := Config.new()
+	config.mode = Config.Mode.LANDLORD
+	config.item_pool.assign([Items.WATER, Items.GLUE])
+	config.minimum_deal = 2
+	config.maximum_deal = 2
+	# An older custom rule may still explicitly enable water.
+	config.item_overrides = {"landlord": {Items.WATER: true}}
+	config.set_pool_item(Config.Mode.LANDLORD, false, Items.CLIP, true)
+	config.set_pool_item(Config.Mode.LANDLORD, false, Items.GLOVE, true)
+	var rules := Rules.new()
+	rules.start(config, 12, 42, 0)
+	_check(rules._round_pool(0) == [Items.GLUE] and rules._round_pool(1).has(Items.WATER),
+		"the three-seat landlord can't deal water, while farmers can")
+	rules._write_slot(0, 0, Items.WATER)
+	rules._write_slot(0, 1, Items.GLOVE)
+	rules._write_slot(1, 0, Items.WATER)
+	_check(not rules.use_item(12, 0, 0, Items.WATER).is_empty(),
+		"the three-seat landlord can use water")
+	rules._state.water_next = false
+	_check(not rules.use_item(12, 0, 0, Items.GLOVE, 1, Items.WATER).is_empty(),
+		"the three-seat landlord can steal water with a glove")
+	rules._write_slot(1, 0, Items.GLOVE)
+	rules._write_slot(2, 0, Items.WATER)
+	rules._state.water_next = false
+	rules._state.holder = 1
+	_check(not rules.use_item(12, rules.snapshot().turn_id, 1, Items.GLOVE, 2, Items.WATER).is_empty(),
+		"a farmer can steal from a teammate in the landlord phase")
+	rules._write_slot(0, 0, Rules.EMPTY_SLOT)
+	rules._state.holder = 1
+	rules._write_slot(1, 0, Items.CLIP)
+	rules._write_slot(1, 1, Items.WATER)
+	_check(rules.clip_options(1).get(1, []).has(0),
+		"a farmer can stuff water into the landlord's slot with the chip clip")
+	var stuffed: Dictionary = rules.gift_item(12, 0, 1, Items.CLIP, 1, 0)
+	_check(stuffed.get("gift") == Items.WATER and stuffed.get("target") == 0
+		and rules.snapshot().inventories[0].has(Items.WATER),
+		"the chip clip moves water into the landlord's inventory")
+	rules._start_round(false)
+	_check(rules.snapshot().inventories[0].has(Items.WATER), "a landlord's water stays through a normal new round")
+	rules.forfeit(2)
+	_check(rules.snapshot().mode == Config.Mode.DUEL and rules._round_pool(0).has(Items.WATER),
+		"water returns to the landlord's configured duel pool")
+	rules._state.holder = 0
+	rules._write_slot(0, 0, Items.WATER)
+	_check(not rules.use_item(12, rules.snapshot().turn_id, 0, Items.WATER).is_empty(),
+		"the landlord can use water in the duel")
+
 func _test_custom_rule_pools() -> void:
 	var config := Config.new()
 	config.mode = Config.Mode.DUEL
 	config.maximum_hp = 3
+	config.unlimited_turn_time = true
 	config.item_pool.assign([Items.POT, Items.CLIP, Items.BLOCK, Items.REVERSE])
 	config.minimum_deal = 1
 	config.maximum_deal = 1
@@ -570,7 +782,8 @@ func _test_custom_rule_pools() -> void:
 	var copy := Config.new()
 	copy.apply_table_settings(config.table_settings())
 	copy.mode = config.mode
-	_check(copy.table_settings() == config.table_settings(), "custom cap and pools survive room synchronization")
+	_check(copy.table_settings() == config.table_settings() and copy.unlimited_turn_time,
+		"custom rules and unlimited timing survive room synchronization")
 	_check(copy.item_enabled(Config.Mode.LANDLORD, false, Items.GLOVE, true)
 		and not copy.item_enabled(Config.Mode.LANDLORD, true, Items.GLOVE, true)
 		and not copy.item_enabled(Config.Mode.TEAM, false, Items.REVERSE, true), "pools are independent by phase and role")
@@ -582,13 +795,28 @@ func _test_custom_rule_pools() -> void:
 	_check(not rules.use_item(22, 0, 0, Items.BLOCK).is_empty(), "custom potion works from an ordinary duel slot")
 	rules._write_slot(0, 0, Items.POT)
 	rules._write_slot(0, 1, Items.REVERSE)
-	_check(rules.gift_item(22, 0, 0, Items.POT, 1).get("target") == 1, "duel pot can gift to its only other seat")
+	_check(rules.gift_item(22, 0, 0, Items.POT, 1).is_empty(), "duel pot has no teammate to gift")
 	rules._write_slot(1, 0, Items.CLIP)
 	rules._write_slot(1, 1, Items.REVERSE)
-	_check(rules.gift_item(22, 0, 1, Items.CLIP, 1).get("target") == 0, "duel clip can gift while the other seat holds")
+	_check(rules.clip_options(1).is_empty() and rules.gift_item(22, 0, 1, Items.CLIP, 1, 0).is_empty(),
+		"the non-holder cannot use the clip")
+	rules._write_slot(0, 2, Items.CLIP)
+	rules._write_slot(0, 3, Items.REVERSE)
+	_check(rules.clip_options(0).get(3) == [1]
+		and rules.gift_item(22, 0, 0, Items.CLIP, 3, 1).get("target") == 1,
+		"duel clip can give an item to the opponent while holding the bomb")
 	rules._state.health.assign([2, 3])
 	rules._start_round(true)
 	_check(rules.snapshot().health == [3, 3], "round recovery obeys the configured cap")
+	rules._state.holder = 0
+	rules._write_slot(0, 0, Items.CLIP)
+	rules._write_slot(0, 1, Items.WARD)
+	var search_actions := rules.preview_holder_actions(rules._state)
+	_check(search_actions.any(func(action: Dictionary) -> bool: return action.item == Items.CLIP),
+		"holder search offers the chip clip as a transfer")
+	var branch := rules.preview_holder_action(rules._state, {"item": Items.CLIP, "gift_slot": 1})
+	_check(branch.get("gift", {}).get("target") == 1,
+		"holder search previews the chip clip transfer")
 
 func _test_balance_actions() -> void:
 	var config := Config.new()
@@ -597,42 +825,67 @@ func _test_balance_actions() -> void:
 	config.maximum_deal = 0
 	var rules := Rules.new()
 	rules.start(config, 11, 31)
+	rules._write_slot(0, 0, Items.CLIP)
+	rules._write_slot(0, 1, Items.INSPECT)
 	rules._write_slot(1, 0, Items.CLIP)
 	rules._write_slot(1, 1, Items.INSPECT)
-	_check(rules.gift_item(11, 0, 1, Items.CLIP, 1).get("target") == 3
-		and rules.snapshot().inventories[3][0] == Items.INSPECT, "clip transfers to a non-holder teammate")
-	rules._write_slot(2, 0, Items.CLIP)
-	rules._write_slot(2, 1, Items.INSPECT)
-	_check(rules.gift_item(11, 0, 2, Items.CLIP, 1).is_empty(), "clip cannot transfer to the holder")
+	_check(rules.clip_options(1).is_empty() and rules.gift_item(11, 0, 1, Items.CLIP, 1, 2).is_empty()
+		and rules.snapshot().inventories[1][0] == Items.CLIP, "the non-holder cannot use the clip")
+	rules._state.inventories[3].fill(Items.INSPECT)
+	_check(rules.gift_item(11, 0, 0, Items.CLIP, 1, 3).is_empty()
+		and rules.snapshot().inventories[0][0] == Items.CLIP,
+		"clip rejects a full seat without consuming the tool")
+	_check(rules.gift_item(11, 0, 0, Items.CLIP, 1, 1).get("target") == 1,
+		"the holder can choose to send to an opponent")
 	rules._write_slot(1, 0, Items.WARD)
 	rules._write_slot(2, 0, Items.WARD)
 	_check(not rules.place_ward(11, 0, 1).is_empty() and rules.place_ward(11, 0, 2).is_empty(),
 		"only one seat can place a ward in a turn")
-	rules._state.blast_multiplier = 2
+	rules._state.blast_amount = 2
 	rules._bomb._fuse = 1
 	var events := rules.end_turn(11, 0, 0)
 	_check(events[1].affected[0].delta == -1 and events[1].affected[0].warded and not rules.snapshot().wards.has(true),
-		"ward absorbs one point of doubled damage and clears at the next bomb")
+		"ward absorbs one point of damage and clears after the turn")
+	rules.start(config, 11, 31)
+	rules._write_slot(2, 0, Items.WARD)
+	rules._write_slot(2, 1, Items.WARD)
+	rules._bomb._fuse = 2
+	rules.place_ward(11, 0, 2)
+	rules.end_turn(11, 0, 0)
+	_check(not rules.snapshot().wards[2] and rules.can_place_ward(2),
+		"ward also expires on a safe handoff and can be placed again")
+	events = rules.end_turn(11, 1, 1)
+	_check(events[1].affected[0].delta == -1 and not events[1].affected[0].warded,
+		"an expired ward cannot absorb damage on a later turn")
 	rules.start(config, 11, 31)
 	rules._state.health.assign([4, 1, 3, 2])
 	rules._write_slot(0, 0, Items.GLOVE)
+	rules._write_slot(3, 0, Items.WATER)
 	rules._bomb._fuse = 1
 	events = rules.end_turn(11, 0, 0)
 	var view := rules.snapshot()
 	_check(events.back().promoted == 3 and view.mode == Config.Mode.LANDLORD and view.landlord == 3
-		and view.holder == 2 and view.health == [6, 0, 5, 6], "2v2 changes phase in place and doubles before recovery")
+		and view.holder == 2 and view.health == [5, 0, 4, 4], "2v2 changes phase in place with the promotion health rules")
 	_check(view.inventories[3][8] == Items.BLOCK and events.back().dealt[3] == 1
+		and not view.inventories[3].has(Items.WATER)
 		and view.inventories[0][0] != Items.GLOVE, "promotion grants the special slot and swaps former teammate gloves")
 	rules._write_slot(2, 0, Items.POT)
 	rules._write_slot(2, 1, Items.WATER)
 	rules._write_slot(0, 1, &"")
 	_check(rules.gift_item(11, 1, 2, Items.POT, 1).get("target") == 0, "a civilian NPC can send a pot gift")
+	rules._write_slot(3, 0, Items.WATER)
+	rules._state.holder = 3
+	rules._bomb._fuse = 2
+	rules.end_turn(11, rules.snapshot().turn_id, 0)
+	_check(rules.snapshot().inventories[3].has(Items.WATER),
+		"a landlord keeps water through a normal new round")
 	rules._state.health[2] = 1
 	rules._state.holder = 0
 	rules._bomb._fuse = 1
 	events = rules.end_turn(11, 1, 0)
 	view = rules.snapshot()
 	_check(view.mode == Config.Mode.DUEL and view.landlord == 3 and view.inventories[3][8] == Items.BLOCK
+		and view.health_limits == [6, 6, 6, 8]
 		and rules._round_pool(0).has(Items.GLOVE) and rules._round_pool(3).has(Items.GLOVE),
 		"duel pool applies to both seats while the landlord keeps the special bottle")
 
@@ -669,6 +922,18 @@ func _test_mode_menu() -> void:
 		menu._settings_button.pressed.emit()
 		_check(menu._rule_panel.bombs.item_count == 3 and menu._rule_panel.draft.bomb_selection == Config.BombSelection.MIXED,
 			"R22 each mode opens a configuration screen with three bomb choices")
+		var starter_picker: OptionButton = menu._rule_panel.round_starter
+		_check((starter_picker != null) == (mode == Config.Mode.DUEL), "only solo duel exposes the round starter picker")
+		if starter_picker != null:
+			starter_picker.select(1)
+			starter_picker.item_selected.emit(1)
+			_check(menu._rule_panel.draft.solo_duel_player_starts_rounds, "round starter selection updates the draft")
+		if mode == Config.Mode.LANDLORD:
+			var water: Button = menu._rule_panel.checks[Items.WATER]
+			_check(water.disabled and not water.button_pressed and water.tooltip_text.contains("不向地主发放"),
+				"rules panel explains why the three-seat landlord cannot select water")
+			menu._rule_panel._select_phase(Config.Mode.DUEL)
+			_check(not water.disabled and water.button_pressed, "the water option stays available in the duel pool")
 		var expected_seats: Array = [[0, 1, 2, 3], [0, 1, 3], [0, 2]][mode]
 		for seat in range(4):
 			for index in Rules.SLOT_COUNT:
@@ -741,7 +1006,9 @@ func _test_mode_menu() -> void:
 		var choice := 0
 		while match_scene._locked and Time.get_ticks_msec() < deadline:
 			var hud := match_scene._view
-			if hud._intro.visible:
+			if is_instance_valid(hud._mode_banner):
+				hud._notice_button.pressed.emit()
+			elif hud._intro.visible:
 				if hud._choices.visible:
 					var button: Button = hud._choices.get_child(choice % hud._choices.get_child_count())
 					choice += 1
@@ -776,6 +1043,8 @@ func _test_mode_menu() -> void:
 		match_scene._view._action.pressed.emit()
 		deadline = Time.get_ticks_msec() + 8000
 		while match_scene._locked and Time.get_ticks_msec() < deadline:
+			if is_instance_valid(match_scene._view._mode_banner):
+				match_scene._view._notice_button.pressed.emit()
 			await process_frame
 		_check(not match_scene._locked and match_scene.config.mode == mode
 			and match_scene._snapshot.bomb == &"chance", "R22 restart retains both selections")
@@ -786,20 +1055,32 @@ func _test_mode_menu() -> void:
 		match_scene._refresh()
 		_check(match_scene.challenge.total == 400, "restarting retains the running total")
 		var carried: Challenge = match_scene.challenge
+		var previous_table := match_scene._stage
+		var previous_camera := match_scene._stage._camera.global_transform
 		match_scene._view._menu.pressed.emit()
-		await scene_changed
-		menu = current_scene
-		_check(menu.scene_file_path == menu_scene.resource_path and menu.challenge == carried
+		await process_frame
+		menu = match_scene._mode_picker.get_child(0)
+		_check(current_scene == match_scene and menu._stage == previous_table and menu.challenge == carried
+			and previous_table._camera.global_transform == previous_camera
 			and menu._stage._counter_digits.text == "000400", "mode picker carries the same prize counter")
 		var changed_mode: Config.Mode = ((mode + 1) % 3) as Config.Mode
 		menu._mode_buttons[changed_mode].pressed.emit()
+		if changed_mode == Config.Mode.LANDLORD:
+			# Keep the match open until this test supplies its own settlement.
+			menu._solo_config.farmer_hp = 12
+			menu._solo_config.landlord_hp = 12
+			menu._solo_config.maximum_hp = 12
+			menu._solo_config.minimum_deal = 0
+			menu._solo_config.maximum_deal = 0
 		menu._start_button.pressed.emit()
 		match_scene = current_scene as Match
 		match_scene.pace = 0.005
 		deadline = Time.get_ticks_msec() + 12000
 		while match_scene._locked and Time.get_ticks_msec() < deadline:
 			var hud := match_scene._view
-			if hud._intro.visible:
+			if is_instance_valid(hud._mode_banner):
+				hud._notice_button.pressed.emit()
+			elif hud._intro.visible:
 				if hud._choices.visible:
 					hud._choices.get_child(0).pressed.emit()
 				else:
@@ -988,6 +1269,93 @@ func _test_discard_scene(match_scene: Match) -> void:
 	match_scene._npc_action = false
 	match_scene._locked = false
 
+func _test_fixed_opponent_camera() -> void:
+	var table: Match = preload("res://scenes/match/match.tscn").instantiate()
+	var previous := current_scene
+	table.config = Config.new()
+	table.config.mode = Config.Mode.DUEL
+	table.pace = 0.005
+	root.add_child(table)
+	current_scene = table
+	while table._locked:
+		await process_frame
+	var stage := table._stage
+	table._rules._state.holder = 1
+	table._snapshot = table._rules.snapshot()
+	table._npc_action = true
+	table._toggle_observation()
+	table._npc_action = false
+	# An opponent explodes in place and starts the next round.
+	table._rules._state.glue = true
+	table._rules._bomb._fuse = 1
+	table._snapshot = table._rules.snapshot()
+	table.pace = 0.055
+	var pose := stage._camera.global_transform
+	var moved := [false]
+	var observe := func() -> void:
+		if not stage._camera.global_transform.is_equal_approx(pose):
+			moved[0] = true
+	process_frame.connect(observe)
+	await stage.play_ward(1, 0, table._definitions[Items.WARD].icon, table.pace)
+	await stage.play_motion(1, [0, 1], 1, table.pace)
+	await table._resolve_turn()
+	process_frame.disconnect(observe)
+	_check(not moved[0] and not stage._watch_npc and table._snapshot.round == 2
+		and table._snapshot.holder == 1 and table._snapshot.health[1] == 3,
+		"fixed camera survives ward, handoff, blast, and next bomb while the opponent acts")
+	current_scene = previous
+	table.queue_free()
+	await process_frame
+
+func _test_spectator_controls() -> void:
+	var table: Match = preload("res://scenes/match/match.tscn").instantiate()
+	var previous := current_scene
+	table.pace = 0.005
+	root.add_child(table)
+	current_scene = table
+	while table._locked:
+		await process_frame
+	# Put the player at one HP and explode in place while three NPCs are alive.
+	table._rules._state.health[0] = 1
+	table._rules._state.glue = true
+	table._rules._bomb._fuse = 1
+	table._snapshot = table._rules.snapshot()
+	table._refresh()
+	table._on_turn()
+	var deadline := Time.get_ticks_msec() + 5000
+	while not is_instance_valid(table._view._mode_banner) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var hud := table._view
+	var has_banner := is_instance_valid(hud._mode_banner) and hud._notice_button.is_visible_in_tree()
+	_check(has_banner and hud._leave_spectating.is_visible_in_tree(), "spectator sees both continue and exit controls")
+	if has_banner:
+		await process_frame
+		_click_position(hud._notice_button.get_global_rect().get_center())
+		_check(not is_instance_valid(hud._mode_banner), "mouse confirms a mode banner after the player dies")
+	if table._snapshot.outcome == &"":
+		var camera := table._stage._camera.global_transform
+		var turn: int = table._snapshot.turn_id
+		_click_position(hud._menu.get_global_rect().get_center())
+		var opened := is_instance_valid(table._mode_picker)
+		_check(opened and table._stage._camera_frozen, "spectator can open a fixed-camera mode picker during play")
+		deadline = Time.get_ticks_msec() + 5000
+		while table._snapshot.turn_id <= turn and Time.get_ticks_msec() < deadline:
+			await process_frame
+		_check(table._snapshot.turn_id > turn and table._stage._camera.global_transform.is_equal_approx(camera),
+			"NPC play advances behind the mode picker without moving the camera")
+		if opened:
+			table._close_mode_picker()
+	var spectator_view := table._snapshot.duplicate()
+	spectator_view.outcome = &""
+	hud.show_state(spectator_view, true, -1)
+	hud._leave_spectating.pressed.emit()
+	if current_scene == null:
+		await scene_changed
+	_check(current_scene != table and current_scene.scene_file_path.ends_with("/main_menu.tscn"),
+		"exit works for a spectator even while the table input is locked")
+	if is_instance_valid(previous):
+		previous.queue_free()
+
 func _test_main_scene() -> void:
 	var scene := preload("res://scenes/match/match.tscn")
 	var match_scene: Match = scene.instantiate()
@@ -1030,6 +1398,7 @@ func _test_main_scene() -> void:
 	await _test_discard_scene(match_scene)
 	await _test_ward_button_window(match_scene)
 	await _test_npc_reacts_to_item(match_scene)
+	await _test_clip_recipient_choice(match_scene)
 	match_scene._rules._state.holder = 0
 	match_scene._rules._state.inventories[0] = [Items.GLUE, Items.INSPECT, Items.GLUE, Items.GLOVE]
 	match_scene._rules._state.inventories[1] = [Items.INSPECT, Items.BOOST, Items.INSPECT]
@@ -1078,6 +1447,14 @@ func _test_main_scene() -> void:
 	_click_table(match_scene, Vector2i(0, 3))
 	_click_table(match_scene, Vector2i(0, 3))
 	_check(match_scene._glove_targets.size() == 3, "R19 glove highlights legal table targets")
+	_click_table(match_scene, Vector2i(1, 2))
+	_check(match_scene._steal_slot == Vector2i(1, 2)
+		and match_scene._snapshot.inventories[1][2] == Items.INSPECT
+		and match_scene._snapshot.inventories[0][3] == Items.GLOVE, "R19 first target click only locks the item")
+	_click_table(match_scene, Vector2i(1, 0))
+	_check(match_scene._steal_slot == Vector2i(1, 0)
+		and match_scene._snapshot.inventories[1][0] == Items.INSPECT, "R19 changing targets requires a new confirmation")
+	_click_table(match_scene, Vector2i(1, 2))
 	_click_table(match_scene, Vector2i(1, 2))
 	_check(not view._reading.text.is_empty() and not view._selection.visible
 		and match_scene._snapshot.inventories[1] == [Items.INSPECT, Items.BOOST, &""]
@@ -1163,6 +1540,61 @@ func _test_main_scene() -> void:
 			"a new match seats living guests again")
 	print("Main scene verified with victory seed %d and defeat seed %d" % [win_seed, loss_seed])
 
+func _test_clip_recipient_choice(match_scene: Match) -> void:
+	var rules := match_scene._rules
+	rules.start(match_scene.config, match_scene._match_id, 42)
+	rules._state.inventories[0] = [Items.GLOVE, Items.DOUBLE, Items.INSPECT, Items.INSPECT,
+		Items.INSPECT, Items.INSPECT, Items.INSPECT, Items.INSPECT]
+	rules._state.inventories[1] = [Items.CLIP]
+	rules._state.inventories[2] = []
+	rules._state.health[3] = 0
+	match_scene._snapshot = rules.snapshot()
+	match_scene._action_time = 15
+	match_scene._refresh()
+	var hud := match_scene._view
+	_click_table(match_scene, Vector2i(0, 0))
+	_click_table(match_scene, Vector2i(0, 0))
+	_check(match_scene._glove_targets.has(Vector2i(1, 0)), "glove highlights a clip as a legal target")
+	_click_table(match_scene, Vector2i(1, 0))
+	_check(rules.snapshot().inventories[1][0] == Items.CLIP, "first clip target click only confirms the selection")
+	_click_table(match_scene, Vector2i(1, 0))
+	while match_scene._locked:
+		await process_frame
+	_check(match_scene._gift_tool == Items.CLIP and match_scene._glove_targets.has(Vector2i(0, 1)),
+		"a stolen clip immediately opens the gift picker")
+	_check(rules.snapshot().inventories[0].size() == 8 and rules.snapshot().inventories[0][0] == Items.CLIP
+		and rules.snapshot().inventories[1] == [&""]
+		and match_scene._stage._tokens[0][0].texture == hud.definitions()[Items.CLIP].icon,
+		"a full inventory retains the stolen clip in the glove slot")
+	_click_table(match_scene, Vector2i(0, 1))
+	_check(hud._clip_recipients.is_visible_in_tree() and hud._clip_recipients.get_child_count() == 2
+		and rules.snapshot().inventories[0].slice(0, 2) == [Items.CLIP, Items.DOUBLE],
+		"clip lists both a teammate and an opponent before consuming anything")
+	await process_frame
+	match_scene.pace = 0.08
+	_click_position(hud._clip_recipients.get_child(0).get_global_rect().get_center())
+	_check(match_scene._locked, "clip transfer locks input during its animation")
+	while match_scene._locked:
+		await process_frame
+	_check(rules.snapshot().inventories[1] == [Items.DOUBLE] and rules.snapshot().inventories[2].is_empty()
+		and rules.snapshot().inventories[0].slice(0, 2) == [&"", &""],
+		"selecting the opponent sends the gift to the chosen seat only")
+	match_scene.pace = 0.005
+	rules._write_slot(0, 0, Items.CLIP)
+	rules._write_slot(0, 2, Items.CLIP)
+	match_scene._snapshot = rules.snapshot()
+	match_scene._refresh()
+	_click_table(match_scene, Vector2i(0, 2))
+	_check(match_scene._gift_tool == &"", "first table click inspects the clip")
+	_click_table(match_scene, Vector2i(0, 2))
+	_click_table(match_scene, Vector2i(0, 3))
+	hud._clip_recipients.get_child(1).pressed.emit()
+	_check(rules.snapshot().inventories[0][0] == Items.CLIP and rules.snapshot().inventories[0][2] == &""
+		and rules.snapshot().inventories[2] == [Items.INSPECT], "the selected table clip sends to the teammate")
+	match_scene._start(42)
+	while match_scene._locked:
+		await process_frame
+
 func _test_ward_button_window(match_scene: Match) -> void:
 	var rules := match_scene._rules
 	rules.start(match_scene.config, match_scene._match_id, 42)
@@ -1187,8 +1619,9 @@ func _test_ward_button_window(match_scene: Match) -> void:
 		"the ward quick slot closes when the button presses")
 	while match_scene._resolving:
 		await process_frame
-	_check(rules.snapshot().holder == 0 and rules.snapshot().wards[0],
-		"a safe handoff preserves the placed ward")
+	_check(rules.snapshot().holder == 0 and not rules.snapshot().wards[0]
+		and not match_scene._stage._ward_marks[0].visible,
+		"a safe handoff clears the placed ward and its table marker")
 	match_scene.pace = 0.005
 	match_scene._start(42)
 
@@ -1233,15 +1666,18 @@ func _test_npc_reacts_to_item(match_scene: Match) -> void:
 func _test_item_details(match_scene: Match) -> void:
 	var hud := match_scene._view
 	for definition in hud.definitions().values():
-		_check(not definition.description.is_empty() and not definition.detailed_description.is_empty(),
-			"item has both levels of copy: %s" % definition.id)
+		_check(not definition.description.is_empty() and not definition.detailed_description.is_empty()
+			and not definition.stacking_note.is_empty(),
+			"item has short, detailed and stacking copy: %s" % definition.id)
 	match_scene._rules._state.inventories[0] = [Items.DEFLECT]
 	match_scene._rules._state.inventories[1] = [Items.WATER]
 	match_scene._snapshot = match_scene._rules.snapshot()
 	match_scene._refresh()
 	_click_table(match_scene, Vector2i(0, 0))
 	await process_frame
-	_check(hud._detail_button.visible and not hud._detail_body.visible and hud._description.text.contains("最后接弹"),
+	_check(hud._detail_button.visible and not hud._detail_body.visible
+		and hud._description.text == hud.definitions()[Items.DEFLECT].short_description()
+		and hud._description.text.contains("不叠加"),
 		"selecting the deflector shows its short description and an expandable control")
 	var click := InputEventMouseButton.new()
 	click.position = hud._detail_button.get_global_rect().get_center()
@@ -1307,6 +1743,7 @@ func _test_presentation(match_scene: Match) -> void:
 	await create_timer(1.55).timeout
 	_check(not root.get_camera_3d().global_transform.is_equal_approx(stage._camera_home),
 		"item action frames the hands and the selected prop")
+	_check(not match_scene._view._item_panel.visible, "item playback leaves the description and gesture captions closed")
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		for arg in OS.get_cmdline_user_args():
@@ -1317,6 +1754,8 @@ func _test_presentation(match_scene: Match) -> void:
 	_check(match_scene._snapshot.inventories[0] == [&"", Items.GLUE], "repeated clicks during use do not consume the next copy")
 	while match_scene._locked:
 		await process_frame
+	_check(match_scene._view._activity.text == "本回合炸弹留在原位" and not match_scene._view._detail_button.visible,
+		"item impact shows only the resolved effect")
 	_check(root.get_camera_3d().global_transform.is_equal_approx(stage._camera_home),
 		"item action restores the first-person camera")
 	_check(stage._turn_enabled, "player can end the turn after the use animation")
@@ -1352,6 +1791,9 @@ func _test_glove_consumes_live_slots(match_scene: Match) -> void:
 				await RenderingServer.frame_post_draw
 				root.get_texture().get_image().save_png(arg.trim_prefix("--glove-capture="))
 	var far_token: Sprite3D = stage._tokens[3][7]
+	_click_position(camera.unproject_position(far_token.global_position))
+	_check(not match_scene._locked and stage._slot_lock == Vector2i(3, 7),
+		"glove target shows its confirmation before starting playback")
 	_click_position(camera.unproject_position(far_token.global_position))
 	_check(match_scene._locked, "glove plays through the normal input lock")
 	var deadline := Time.get_ticks_msec() + 5000
@@ -1666,7 +2108,9 @@ func _test_npc_strategy() -> void:
 	rules._state.inventories[1] = [Items.BOOST, Items.BOOST, Items.DOUBLE]
 	rules._bomb.ticks = 1
 	var initial_view := rules.snapshot()
-	var action := Npc.choose(initial_view, 100, passive)
+	_check(Npc.choose(initial_view, 100, passive).is_empty(),
+		"a passive NPC saves the combo when eliminating an opponent would give their teammate eight HP")
+	var action := Npc.choose(initial_view, 100, rational)
 	_check(rules.snapshot() == initial_view, "searching all item orders leaves the live match unchanged")
 	var used_count := 0
 	for step in 3:
@@ -1675,8 +2119,8 @@ func _test_npc_strategy() -> void:
 		var used := rules.use_item(1, initial_view.turn_id, 1, action.item)
 		_check(not used.is_empty(), "each step selected by the search is legal on the live table")
 		used_count += 1
-		action = Npc.choose(rules.snapshot(), 100, passive)
-	_check(used_count == 3 and action.is_empty() and rules.snapshot().landing == 0 and rules.snapshot().blast_multiplier == 2,
+		action = Npc.choose(rules.snapshot(), 100, rational)
+	_check(used_count == 3 and action.is_empty() and rules.snapshot().landing == 0 and rules.snapshot().blast_amount == 2,
 		"the NPC can use two separate boosts and a stamp to reach and finish a vulnerable opponent")
 
 	config.item_pool = []
@@ -1687,8 +2131,7 @@ func _test_npc_strategy() -> void:
 	var traits: Array[Vector4i] = [Vector4i(100, 100, 50, 50), rational, rational]
 	var rng := Npc.decision_rng(47)
 	var plan := Npc.plan_event(rules, rules.snapshot(), traits, rng, -1, false)
-	_check(plan.reaction.get("item") == Items.CLIP and plan.reaction.get("seat") == 1
-		and plan.reaction.get("gift_slot") == 1, "a non-holder can send a ward to a vulnerable teammate")
+	_check(plan.reaction.get("item") != Items.CLIP, "the non-holder cannot use the clip")
 	plan = Npc.plan_event(rules, rules.snapshot(), traits, rng, -1, true)
 	_check(plan.reaction.is_empty(), "the non-holder cannot start a clip transfer when the turn is closing")
 
@@ -1710,7 +2153,7 @@ func _simulate(match_seed: int, config: Config) -> StringName:
 			if action.has("discard_slot"):
 				if rules.discard_npc_item(8, view.turn_id, actor, action.discard_slot).is_empty():
 					break
-			elif action.item == Items.POT:
+			elif action.item in [Items.POT, Items.CLIP]:
 				if rules.gift_item(8, view.turn_id, actor, action.item, action.gift_slot).is_empty():
 					break
 			else:

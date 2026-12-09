@@ -4,6 +4,7 @@ const WorkshopSkin = preload("res://scripts/ui/workshop_skin.gd")
 const MobileLayout = preload("res://scripts/ui/mobile_layout.gd")
 const BUSES: Array[StringName] = [&"Master", &"Music", &"SFX"]
 const VOLUME_LABELS := ["总音量", "音乐", "音效"]
+const MAX_VOLUME := 150
 const SPEEDS := [0.5, 1.0, 1.5, 2.0]
 const SPEED_LABELS := ["0.5×", "1×", "1.5×", "2×"]
 const GOLD := Color("#e4bd83")
@@ -145,7 +146,7 @@ func _load_settings() -> void:
 	var settings := ConfigFile.new()
 	settings.load(_settings_path)
 	for index in BUSES.size():
-		_volumes[index] = clampi(int(settings.get_value("audio", String(BUSES[index]), 100)), 0, 100)
+		_volumes[index] = clampi(int(settings.get_value("audio", String(BUSES[index]), 100)), 0, MAX_VOLUME)
 		_apply_volume(index)
 	_speed_index = clampi(int(settings.get_value("gameplay", "speed_index", 1)), 0, SPEEDS.size() - 1)
 
@@ -206,7 +207,7 @@ func _build_menu() -> void:
 		rows.add_child(row)
 		_label(row, VOLUME_LABELS[index], 16, WorkshopSkin.PAPER).custom_minimum_size.x = 56
 		var slider := HSlider.new()
-		slider.max_value = 100
+		slider.max_value = MAX_VOLUME
 		slider.step = 1
 		slider.custom_minimum_size.y = 38 if _mobile else 23
 		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -238,8 +239,8 @@ func _build_menu() -> void:
 	var navigation := HBoxContainer.new()
 	navigation.add_theme_constant_override("separation", 8)
 	rows.add_child(navigation)
-	_home_button = _button(navigation, "返回主菜单", _return_home)
 	_quit_button = _button(navigation, "退出游戏", _quit)
+	_home_button = _button(navigation, "返回主菜单", _return_home)
 	_home_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_quit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var focus_order: Array[Control] = []
@@ -247,7 +248,7 @@ func _build_menu() -> void:
 	focus_order.append_array(_speed_buttons)
 	if not _mobile:
 		focus_order.append(_fullscreen_button)
-	focus_order.append_array([_continue_button, _home_button, _quit_button])
+	focus_order.append_array([_continue_button, _quit_button, _home_button])
 	for index in focus_order.size():
 		focus_order[index].focus_next = focus_order[index].get_path_to(focus_order[(index + 1) % focus_order.size()])
 		focus_order[index].focus_previous = focus_order[index].get_path_to(focus_order[index - 1])

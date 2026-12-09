@@ -18,6 +18,8 @@ const DUEL_POOL: Array[StringName] = [
 @export_range(1, 12) var landlord_hp := 6
 @export var landlord_potion := true
 @export var mode: Mode = Mode.TEAM
+@export var unlimited_turn_time := false
+@export var solo_duel_player_starts_rounds := false
 @export var bomb_selection: BombSelection = BombSelection.MIXED
 @export_range(0, 8) var minimum_deal: int = 3
 @export_range(0, 8) var maximum_deal: int = 6
@@ -90,7 +92,14 @@ static func pool_key(phase: Mode, landlord: bool) -> String:
 		return "landlord" if landlord else "farmer"
 	return "team" if phase == Mode.TEAM else "duel"
 
+static func item_restriction(phase: Mode, landlord: bool, item: StringName) -> String:
+	if phase == Mode.LANDLORD and landlord and item == Items.WATER:
+		return "三人阶段不向地主发放水瓶。进入 1v1 后按残局道具池开放。"
+	return ""
+
 func default_item(phase: Mode, landlord: bool, item: StringName) -> bool:
+	if not item_restriction(phase, landlord, item).is_empty():
+		return false
 	if item == Items.BLOCK:
 		return phase == Mode.LANDLORD and landlord and landlord_potion
 	if phase == Mode.DUEL:
@@ -104,6 +113,8 @@ func default_item(phase: Mode, landlord: bool, item: StringName) -> bool:
 	return item not in [Items.SLEEP, Items.CLIP]
 
 func item_enabled(phase: Mode, landlord: bool, item: StringName, for_deal := false) -> bool:
+	if not item_restriction(phase, landlord, item).is_empty():
+		return false
 	var changes: Dictionary = item_overrides.get(pool_key(phase, landlord), {})
 	if changes.has(item):
 		return changes[item]
@@ -113,7 +124,7 @@ func set_pool_item(phase: Mode, landlord: bool, item: StringName, enabled: bool)
 	var key := pool_key(phase, landlord)
 	var changes: Dictionary = item_overrides.get(key, {})
 	var standard := default_item(phase, landlord, item) and (item == Items.BLOCK or item in item_pool)
-	if enabled == standard:
+	if enabled == standard or not item_restriction(phase, landlord, item).is_empty():
 		changes.erase(item)
 	else:
 		changes[item] = enabled
@@ -126,9 +137,12 @@ func table_settings() -> Dictionary:
 	return {"bombs": int(bomb_selection), "hp": starting_hp, "farmer_hp": farmer_hp,
 		"landlord_hp": landlord_hp, "min": minimum_deal, "max": maximum_deal,
 		"items": item_pool.duplicate(), "potion": landlord_potion, "cap": maximum_hp,
-		"pools": item_overrides.duplicate(true)}
+		"pools": item_overrides.duplicate(true), "unlimited_turn_time": unlimited_turn_time,
+		"solo_duel_player_starts_rounds": solo_duel_player_starts_rounds}
 
 func apply_table_settings(values: Dictionary) -> void:
+	unlimited_turn_time = values.get("unlimited_turn_time", false) == true
+	solo_duel_player_starts_rounds = values.get("solo_duel_player_starts_rounds", false)
 	bomb_selection = clampi(values.bombs, 0, 2) as BombSelection
 	starting_hp = clampi(values.hp, 1, 12)
 	farmer_hp = clampi(values.farmer_hp, 1, 12)

@@ -17,7 +17,7 @@ const Selection = preload("res://scripts/rules/landlord_selection.gd")
 const DEFAULT_CONFIG = preload("res://resources/match/prototype_match.tres")
 const PROFILE := "user://lan_profile.cfg"
 const PORT := 24570
-const VERSION := 7
+const VERSION := 14
 const MODE_CONFIRM_MS := 15000
 const CHAT_PANEL = preload("res://scenes/ui/room_chat.tscn")
 const CHAT_LIMIT := 160
@@ -28,6 +28,7 @@ const HOST := 1
 const NAME_LIMIT := 12
 const TURN_SECONDS := 15.0
 const ITEM_SECONDS := 5.0
+const UNLIMITED_TURN := -1
 const CONNECT_TIMEOUT := 8000
 const PRESENT_TIMEOUT := 45000
 const CHOICE_TIMEOUT := 15000
@@ -649,6 +650,7 @@ func _begin_match(landlord: int) -> void:
 	for balance: Challenge in _balances.values():
 		balance.begin_match()
 	var config: Config = room_config.duplicate()
+	config.solo_duel_player_starts_rounds = false
 	config.mode = mode
 	var match_seed := randi()
 	_npc_traits = config.traits_for_match(match_seed)
@@ -722,9 +724,12 @@ func display_seat(seat: int) -> int:
 func server_seat(seat: int) -> int:
 	return posmod(seat + local_seat, seat_count())
 
+func _turn_accepts_actions() -> bool:
+	return active and not _recovering and (deadline == UNLIMITED_TURN or deadline > Time.get_ticks_msec())
+
 func send_action(kind: StringName, match_id: int, turn_id: int, source: int = -1,
 		target: int = -1, target_seat: int = -1) -> void:
-	if _recovering or not active or deadline <= Time.get_ticks_msec():
+	if not _turn_accepts_actions():
 		return
 	if target_seat >= 0:
 		target_seat = server_seat(target_seat)
@@ -742,7 +747,7 @@ func _receive_action(expected: int, match_id: int, turn_id: int, kind: StringNam
 
 func _apply_action(seat: int, expected: int, match_id: int, turn_id: int, kind: StringName,
 		source: int, target: int, target_seat: int) -> void:
-	if _recovering or not active or expected != revision or deadline <= Time.get_ticks_msec():
+	if expected != revision or not _turn_accepts_actions():
 		return
 	var view := _rules.snapshot()
 	if view.match_id != match_id or view.turn_id != turn_id:
@@ -763,9 +768,10 @@ func _apply_action(seat: int, expected: int, match_id: int, turn_id: int, kind: 
 		&"ward":
 			_play_ward(view, seat)
 		&"pot":
-			_gift(view, seat, Items.POT, source)
+			_gift(view, seat, Items.POT, source, -1, target)
 		&"clip":
-			_gift(view, seat, Items.CLIP, source)
+			if target_seat >= 0:
+				_gift(view, seat, Items.CLIP, source, target_seat, target)
 		&"pass":
 			if seat == view.holder and view.asleep[seat] == 0:
 				_pass(view)
@@ -799,8 +805,17 @@ func _use(view: Dictionary, seat: int, item: StringName, source: int = -1, targe
 	var reading: int = result.get("private_reading", -1)
 	if seat >= roster.size() and reading >= 0:
 		_npc_reading = reading
+	var events: Array = [result.event]
+	if result.event.get("gift_ready", false) and seat >= roster.size():
+		var clip_gift := Npc.choose_clip_gift(_rules, seat)
+		if not clip_gift.is_empty():
+			var gift := _rules.gift_item(view.match_id, view.turn_id, seat, Items.CLIP,
+				clip_gift.slot, clip_gift.target)
+			if not gift.is_empty():
+				gift.kind = &"gift"
+				events.append(gift)
 	_reaction_checked = false
-	_publish([result.event], seat, reading, ITEM_SECONDS)
+	_publish(events, seat, reading, ITEM_SECONDS)
 
 func _play_ward(view: Dictionary, seat: int) -> bool:
 	var ward := _rules.place_ward(view.match_id, view.turn_id, seat)
@@ -810,8 +825,9 @@ func _play_ward(view: Dictionary, seat: int) -> bool:
 	_publish([ward], -1, -1, _remaining_time())
 	return true
 
-func _gift(view: Dictionary, seat: int, tool: StringName, slot: int) -> bool:
-	var gift := _rules.gift_item(view.match_id, view.turn_id, seat, tool, slot)
+func _gift(view: Dictionary, seat: int, tool: StringName, slot: int,
+		target_seat: int = -1, tool_slot: int = -1) -> bool:
+	var gift := _rules.gift_item(view.match_id, view.turn_id, seat, tool, slot, target_seat, tool_slot)
 	if gift.is_empty():
 		return false
 	gift.kind = &"gift"
@@ -851,8 +867,8 @@ func _play_npc(view: Dictionary) -> void:
 		else:
 			_reaction_checked = false
 			_publish([event], -1, -1, _remaining_time())
-	elif choice.item == Items.POT:
-		if not _gift(view, view.holder, Items.POT, choice.gift_slot):
+	elif choice.item in [Items.POT, Items.CLIP]:
+		if not _gift(view, view.holder, choice.item, choice.gift_slot):
 			_pass(view)
 	else:
 		_use(view, view.holder, choice.item, -1, choice.get("target", -1), -1, choice.get("stolen", &""))
@@ -890,9 +906,8 @@ func _seat_view(view: Dictionary, seat: int, peer: int) -> Dictionary:
 		versions.append(_rules.slot_version(Vector2i(seat, slot)))
 	personal.slot_versions = versions
 	personal.pot_options = _rules.gift_options(seat, Items.POT)
-	personal.clip_options = _rules.gift_options(seat, Items.CLIP)
+	personal.clip_choices = _rules.clip_options(seat)
 	personal.pot_target = _rules.gift_recipient(seat, Items.POT)
-	personal.clip_target = _rules.gift_recipient(seat, Items.CLIP)
 	return personal
 
 @rpc("authority", "call_remote", "reliable")
@@ -1044,7 +1059,7 @@ func _continue_turn(sequence: int) -> void:
 	if view.holder >= roster.size():
 		_npc_choice = plan.holder
 		_npc_due = Time.get_ticks_msec() + 1050
-	_open_turn(sequence, maxi(1, roundi(_action_seconds * 1000.0)))
+	_open_turn(sequence, UNLIMITED_TURN if room_config.unlimited_turn_time else maxi(1, roundi(_action_seconds * 1000.0)))
 
 func _open_turn(sequence: int, milliseconds: int) -> void:
 	for peer: int in _peers:
@@ -1057,7 +1072,7 @@ func _receive_turn(sequence: int, milliseconds: int) -> void:
 	if sequence != revision or _deadline_revision == sequence:
 		return
 	_deadline_revision = sequence
-	deadline = Time.get_ticks_msec() + milliseconds if milliseconds > 0 else 0
+	deadline = Time.get_ticks_msec() + milliseconds if milliseconds > 0 else milliseconds
 	turn_opened.emit()
 
 func _prepare_standby() -> void:
@@ -1243,8 +1258,8 @@ func _process(_delta: float) -> void:
 			_end_connection("连接已超时。")
 	elif hosting and _opening_deadline > 0 and now >= _opening_deadline:
 		_tick_opening()
-	elif hosting and active and deadline > 0:
-		if now >= deadline:
+	elif hosting and active and deadline != 0:
+		if deadline > 0 and now >= deadline:
 			_pass(_rules.snapshot())
 		elif _npc_due > 0 and now >= _npc_due:
 			_npc_due = 0

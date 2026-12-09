@@ -18,6 +18,8 @@ var editable: bool
 var phase: Config.Mode
 var landlord := true
 var bombs := OptionButton.new()
+var turn_time := OptionButton.new()
+var round_starter: OptionButton
 var numbers: Dictionary = {}
 var checks: Dictionary = {}
 var panel := PanelContainer.new()
@@ -30,7 +32,7 @@ var roles := HBoxContainer.new()
 var count := Label.new()
 var markers: Dictionary = {}
 
-func open(config: Config, can_edit: bool) -> void:
+func open(config: Config, can_edit: bool, solo := true) -> void:
 	draft = config.duplicate(true)
 	editable = can_edit
 	phase = draft.mode
@@ -65,6 +67,24 @@ func open(config: Config, can_edit: bool) -> void:
 	bombs.item_selected.connect(func(index: int) -> void:
 		draft.bomb_selection = index as Config.BombSelection
 		bomb_preview.emit(index))
+	turn_time.add_item("15 秒")
+	turn_time.add_item("不限时")
+	turn_time.custom_minimum_size.x = 124
+	turn_time.disabled = not editable
+	turn_time.select(int(draft.unlimited_turn_time))
+	turn_time.item_selected.connect(func(index: int) -> void:
+		draft.unlimited_turn_time = index == 1)
+	_row(settings, "行动时间").add_child(turn_time)
+	if solo and draft.mode == Config.Mode.DUEL:
+		round_starter = OptionButton.new()
+		round_starter.add_item("轮流起手")
+		round_starter.add_item("仅自己首轮")
+		round_starter.tooltip_text = "每轮换上新炸弹时，都由你起手。"
+		round_starter.disabled = not editable
+		round_starter.select(int(draft.solo_duel_player_starts_rounds))
+		round_starter.item_selected.connect(func(index: int) -> void:
+			draft.solo_duel_player_starts_rounds = index == 1)
+		_row(settings, "每轮起手").add_child(round_starter)
 	_number(settings, "生命上限", &"maximum_hp", 1, 12)
 	if draft.mode == Config.Mode.LANDLORD:
 		_number(settings, "地主初始生命", &"landlord_hp", 1, 12)
@@ -181,7 +201,7 @@ func _item_button(item: ItemDefinition) -> void:
 	button.disabled = not editable
 	button.custom_minimum_size.y = 44
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.tooltip_text = item.label + "　" + item.detailed_description
+	button.tooltip_text = item.short_description()
 	button.accessibility_name = item.label
 	_style_toggle(button, false)
 	grid.add_child(button)
@@ -235,10 +255,15 @@ func _refresh_pool() -> void:
 	roles.get_child(0).set_pressed_no_signal(landlord)
 	roles.get_child(1).set_pressed_no_signal(not landlord)
 	var enabled_count := 0
-	for id: StringName in checks:
+	for item in Catalog.ALL:
+		var id: StringName = item.id
+		var reason := Config.item_restriction(phase, landlord, id)
 		var enabled := draft.item_enabled(phase, landlord, id, true)
-		checks[id].set_pressed_no_signal(enabled)
-		markers[id].text = "✓" if enabled else "−"
+		var button: Button = checks[id]
+		button.disabled = not editable or not reason.is_empty()
+		button.tooltip_text = item.short_description() if reason.is_empty() else reason
+		button.set_pressed_no_signal(enabled)
+		markers[id].text = "禁用" if not reason.is_empty() else ("✓" if enabled else "−")
 		markers[id].modulate.a = 1.0 if enabled else 0.42
 		checks[id].self_modulate.a = 1.0 if enabled else 0.78
 		enabled_count += int(enabled)
@@ -246,6 +271,9 @@ func _refresh_pool() -> void:
 
 func _reset() -> void:
 	draft.apply_table_settings(Config.new().table_settings())
+	turn_time.select(int(draft.unlimited_turn_time))
+	if round_starter != null:
+		round_starter.select(0)
 	bombs.select(draft.bomb_selection)
 	bomb_preview.emit(draft.bomb_selection)
 	for field: StringName in numbers:
