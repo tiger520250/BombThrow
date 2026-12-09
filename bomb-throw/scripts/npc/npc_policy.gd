@@ -35,46 +35,6 @@ static func plan_event(rules: Rules, view: Dictionary, traits: Array[Vector4i], 
 			reaction = action
 	return {"holder": holder_action, "reaction": reaction}
 
-static func choose_clip_gift(rules: Rules, seat: int) -> Dictionary:
-	var choices := rules.clip_options(seat)
-	if choices.is_empty():
-		return {}
-	var view := rules.snapshot()
-	var best := {}
-	var best_score := -1e9
-	for slot: int in choices:
-		var item: StringName = view.inventories[seat][slot]
-		var value := 0.8
-		match item:
-			Items.WARD:
-				value = 3.0
-			Items.WATER:
-				value = 2.4
-			Items.HEAL:
-				value = 2.2
-			Items.INSPECT:
-				value = 1.6
-			Items.DOUBLE:
-				value = 1.4
-			Items.BOOST:
-				value = 1.3
-			Items.SLEEP:
-				value = 1.2
-			Items.REVERSE:
-				value = 1.1
-			Items.GLUE:
-				value = 1.0
-		for target: int in choices[slot]:
-			var score := value
-			if Config.side_for(view.mode, seat, view.landlord) == Config.side_for(view.mode, target, view.landlord):
-				score += 0.8
-			if target == (seat + 1) % view.health.size():
-				score += 0.15
-			if score > best_score:
-				best_score = score
-				best = {"slot": slot, "target": target}
-	return best
-
 static func _choose_discard(rules: Rules, view: Dictionary, seat: int) -> Dictionary:
 	var inventory: Array = view.inventories[seat].slice(0, Rules.SLOT_COUNT)
 	if inventory.size() - inventory.count(&"") < maxi(2, view.inventory_limit - 1):
@@ -95,7 +55,7 @@ static func _choose_discard(rules: Rules, view: Dictionary, seat: int) -> Dictio
 
 static func _choose_reaction(rules: Rules, view: Dictionary, seat: int, traits: Vector4i, closing: bool) -> Dictionary:
 	if rules.can_place_ward(seat) and not view.healing and not view.protected:
-		var amount: int = view.blast_amount
+		var amount: int = view.blast_multiplier
 		var hp: int = view.health[seat]
 		var risk := _mean_risk(_risk_samples(view, -1))
 		var saves_seat := hp == amount
@@ -104,7 +64,36 @@ static func _choose_reaction(rules: Rules, view: Dictionary, seat: int, traits: 
 			health.assign(view.health)
 			if Items.blast_targets(health, view.landing, view.deflected).has(seat):
 				return {"item": Items.WARD, "seat": seat, "priority": 3.0 if saves_seat else 2.0}
-	return {}
+	return {} if closing else _choose_clip(rules, view, seat, traits)
+
+static func _choose_clip(rules: Rules, view: Dictionary, seat: int, traits: Vector4i) -> Dictionary:
+	var options := rules.gift_options(seat, Items.CLIP)
+	if options.is_empty():
+		return {}
+	var target := rules.gift_recipient(seat, Items.CLIP)
+	if Config.side_for(view.mode, target, view.landlord) != Config.side_for(view.mode, seat, view.landlord):
+		return {}
+	var inventory: Array = view.inventories[seat]
+	var teammate: Array = view.inventories[target]
+	var health: Array[int] = []
+	health.assign(view.health)
+	var next_seat: int = Ring.path(health, view.landing, view.direction, 1).back()
+	var next_to_act: bool = target == view.landing or target == next_seat
+	var best: Dictionary = {}
+	var best_score := 0.0
+	for slot in options:
+		var item: StringName = inventory[slot]
+		if teammate.has(item) or item in [Items.POT, Items.CLIP, Items.BLOCK]:
+			continue
+		var score := float(inventory.count(item) - 1) * 0.35 - ITEM_COST
+		if next_to_act:
+			score += 0.30
+		if view.health[target] <= 2 and item in [Items.WATER, Items.WARD, Items.HEAL]:
+			score += 0.55 + traits.z / 200.0
+		if score > best_score:
+			best_score = score
+			best = {"item": Items.CLIP, "seat": seat, "gift_slot": slot, "priority": 1.0}
+	return best
 
 static func choose(view: Dictionary, reading: int, traits: Vector4i = Config.DEFAULT_NPC_TRAITS,
 		rng: RandomNumberGenerator = null) -> Dictionary:
@@ -140,7 +129,7 @@ static func choose(view: Dictionary, reading: int, traits: Vector4i = Config.DEF
 
 static func _search_turn(state: State, search: Dictionary, include_readings: bool) -> PackedFloat64Array:
 	var key: Array = [include_readings, state.direction, state.extra_steps, state.glue, state.water_next,
-		state.blast_amount, state.deflected, state.sleep_pending, state.healing, state.recovery_blocked]
+		state.blast_multiplier, state.deflected, state.sleep_pending, state.healing, state.recovery_blocked]
 	# Slot order does not affect any continuation's score. Real actions still use the live slots.
 	for slots in state.inventories:
 		var inventory := slots.duplicate()
@@ -195,7 +184,7 @@ static func _action_cost(state: State, action: Dictionary, branch: Dictionary, s
 			var denies_ward: bool = targets.has(action.target) and not state.healing and not search.view.ward_used
 			return cost - _mean_risk(search.samples) * (1.1 if denies_ward else 0.0)
 		return cost + (0.30 if ally else -0.12)
-	if action.item in [Items.POT, Items.CLIP]:
+	if action.item == Items.POT:
 		var gift: Dictionary = branch.gift
 		if not _ally(state, search.view.mode, gift.target):
 			return ITEM_COST + 0.5
@@ -213,13 +202,12 @@ static func _project(view: Dictionary) -> State:
 	state.health.assign(view.health)
 	state.asleep.assign(view.asleep)
 	state.holder = view.holder
-	state.stolen_clip_slot = view.get("stolen_clip_slot", -1)
 	state.landlord = view.landlord
 	state.direction = view.direction
 	state.extra_steps = view.extra_steps
 	state.glue = view.glued
 	state.water_next = view.water_next
-	state.blast_amount = view.blast_amount
+	state.blast_multiplier = view.blast_multiplier
 	state.deflected = view.deflected
 	state.sleep_pending = view.sleep_pending
 	state.healing = view.healing
@@ -240,9 +228,11 @@ static func _pass_values(state: State, search: Dictionary, include_readings: boo
 	var now := _blast_value(state, view, landing, weights)
 	var carry_steps := state.extra_steps if state.glue else 0
 	var next_landing: int = Ring.path(state.health, landing, state.direction, 1 + carry_steps).back()
-	var next_value := 0.0
-	if not state.water_next and state.sleep_turns_next(next_landing, state.holder) == 0:
-		next_value = _damage_value(state, view, next_landing, 1, weights)
+	var incoming := _impact(state, view, next_landing, 1, false, weights)
+	var sleep_now := state.sleep_pending > 0
+	var next_value := incoming
+	if state.water_next or (sleep_now and next_landing == state.holder):
+		next_value = 0.0
 	var sleep_cost := 0.30 * state.sleep_pending
 	var values := PackedFloat64Array([0.0])
 	for sample: Vector3 in search.samples:
@@ -254,7 +244,7 @@ static func _pass_values(state: State, search: Dictionary, include_readings: boo
 	return values
 
 static func _blast_value(state: State, view: Dictionary, landing: int, weights: Vector3) -> float:
-	var amount := state.blast_amount
+	var amount := state.blast_multiplier
 	var score := 0.0
 	var eliminated := false
 	var targets := Items.blast_targets(state.health, landing, state.deflected)
@@ -264,47 +254,43 @@ static func _blast_value(state: State, view: Dictionary, landing: int, weights: 
 			eliminated = true
 	if eliminated:
 		var alive := Vector2i.ZERO
-		var remaining_health := state.health.duplicate()
 		for seat in state.health.size():
 			var damage := amount - int(state.wards[seat]) if targets.has(seat) and state.asleep[seat] == 0 else 0
-			remaining_health[seat] = maxi(0, state.health[seat] - damage)
-			if remaining_health[seat] > 0:
+			if state.health[seat] > damage:
 				alive[int(not _ally(state, view.mode, seat))] += 1
 		if alive.x == 0 or alive.y == 0:
 			return OUTCOME_VALUE * signi(alive.x - alive.y)
-		score += _recovery_value(state, view, remaining_health)
+		if not state.recovery_blocked:
+			score += _recovery_value(state, view, targets, amount)
 	return score
 
-static func _recovery_value(state: State, view: Dictionary, remaining_health: Array[int]) -> float:
-	var promoted := Rules.next_landlord(remaining_health, view.opening_mode, state.landlord)
+static func _recovery_value(state: State, view: Dictionary, targets: Array[int], amount: int) -> float:
 	var score := 0.0
-	for seat in remaining_health.size():
-		var hp := remaining_health[seat]
+	var surviving_sides: Array[int] = []
+	for seat in range(state.health.size()):
+		var hit := targets.has(seat) and state.asleep[seat] == 0
+		var hp := state.health[seat] - (amount - int(state.wards[seat]) if hit else 0)
 		if hp <= 0:
 			continue
-		var restored := 0
-		if seat == promoted:
-			restored = Rules.promoted_landlord_health(hp) - hp
-		elif not state.recovery_blocked:
-			restored = mini(Rules.opening_recovery(state.landlord, promoted, seat), view.health_limits[seat] - hp)
+		var side := Config.side_for(view.mode, seat, state.landlord)
+		if not surviving_sides.has(side):
+			surviving_sides.append(side)
+		var restored := mini(1 if state.landlord < 0 else 2, view.health_limits[seat] - hp)
 		score += restored * (1.0 if _ally(state, view.mode, seat) else -0.75)
-	return score
+	return score if surviving_sides.size() > 1 else 0.0
 
-static func _impact(state: State, view: Dictionary, seat: int, amount: int, healing: bool, weights: Vector3) -> float:
+static func _impact(state: State, view: Dictionary, seat: int, amount: int, healing: bool,
+		weights: Vector3) -> float:
 	var hp := state.health[seat]
+	var mercy := weights.y if hp == 1 else 0.0
 	if healing:
 		var restored := mini(amount, view.health_limits[seat] - hp)
 		if _ally(state, view.mode, seat):
-			var mercy := weights.y if hp == 1 else 0.0
 			return restored * (2.2 + (mercy * 2.0 if seat != state.holder else 0.0))
 		return restored * -0.85
 	if state.asleep[seat] > 0:
 		return 0.0
-	return _damage_value(state, view, seat, amount - int(state.wards[seat]), weights)
-
-static func _damage_value(state: State, view: Dictionary, seat: int, amount: int, weights: Vector3) -> float:
-	var hp := state.health[seat]
-	var mercy := weights.y if hp == 1 else 0.0
+	amount -= int(state.wards[seat])
 	var damage := mini(hp, amount) + (3.5 if hp <= amount else 0.0)
 	if seat == state.holder:
 		return -damage * weights.z

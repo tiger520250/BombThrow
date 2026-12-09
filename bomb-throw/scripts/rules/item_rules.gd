@@ -27,9 +27,7 @@ static func can_apply(state: State, item: StringName) -> bool:
 			return not state.healing
 		BLOCK:
 			return not state.recovery_blocked
-		SLEEP:
-			return state.sleep_pending == 0
-		REVERSE, BOOST, GLUE, INSPECT, DOUBLE:
+		REVERSE, BOOST, GLUE, INSPECT, SLEEP, DOUBLE:
 			return true
 	return false
 
@@ -44,7 +42,7 @@ static func apply(state: State, item: StringName) -> void:
 		WATER:
 			state.water_next = true
 		DOUBLE:
-			state.blast_amount += 1
+			state.blast_multiplier *= 2
 		DEFLECT:
 			state.deflected = true
 		SLEEP:

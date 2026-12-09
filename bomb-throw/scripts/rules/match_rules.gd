@@ -9,7 +9,6 @@ const PLAYER: int = 0
 const SLOT_COUNT: int = 8
 const EMPTY_SLOT: StringName = &""
 const HEALTH_LIMIT := 6
-const PROMOTED_LANDLORD_HEALTH_LIMIT := 8
 
 var _state: State
 var _bomb: Bomb
@@ -19,7 +18,6 @@ var _slot_versions: Dictionary[Vector2i, int] = {}
 var _last_npc_discard_turn := -1
 var _bomb_rng := RandomNumberGenerator.new()
 var _deal_rng := RandomNumberGenerator.new()
-var _last_phase: Config.Mode = Config.Mode.TEAM
 
 func start(config: Config, match_id: int, match_seed: int, landlord: int = 0) -> Dictionary:
 	_config = config
@@ -45,13 +43,12 @@ func start(config: Config, match_id: int, match_seed: int, landlord: int = 0) ->
 		if seat == _state.landlord:
 			slots.append(Items.BLOCK if config.item_enabled(Config.Mode.LANDLORD, true, Items.BLOCK) else EMPTY_SLOT)
 		_state.inventories.append(slots)
-	_last_phase = _phase()
 	return _start_round(false)
 
 func snapshot() -> Dictionary:
 	var health_limits: Array[int] = []
-	for seat in _state.health.size():
-		health_limits.append(_health_limit(seat))
+	health_limits.resize(_state.health.size())
+	health_limits.fill(_config.health_cap())
 	return {
 		"match_id": _match_id, "turn_id": _state.turn_id, "round": _state.round_number,
 		"holder": _state.holder, "direction": _state.direction, "outcome": _state.outcome,
@@ -61,22 +58,22 @@ func snapshot() -> Dictionary:
 		"fuse_delay": _bomb.delays,
 		"asleep": _state.asleep.duplicate(), "legal_items": _legal_items(),
 		"water_next": _state.water_next, "protected": _bomb.protected,
-		"blast_amount": _state.blast_amount, "deflected": _state.deflected,
+		"blast_multiplier": _state.blast_multiplier, "deflected": _state.deflected,
 		"healing": _state.healing, "recovery_blocked": _state.recovery_blocked,
 		"sleep_pending": _state.sleep_pending, "max_health": health_limits.max(),
 		"mode": _phase(), "landlord": _state.landlord, "health_limits": health_limits,
 		"landlord_potion": _config.item_enabled(Config.Mode.LANDLORD, true, Items.BLOCK), "opening_mode": _config.mode, "inventory_limit": _config.inventory_limit,
 		"item_overrides": _config.item_overrides.duplicate(true),
 		"wards": _state.wards.duplicate(), "ward_used": _state.ward_used_this_turn,
-		"stolen_clip_slot": _state.stolen_clip_slot,
+		"clip_enabled": _config.item_enabled(_phase(), true, Items.CLIP) or _config.item_enabled(_phase(), false, Items.CLIP),
 	}
 
 # Only the designated replacement host receives the referee's hidden state.
 func checkpoint() -> Dictionary:
 	var state := {}
 	for field in ["health", "inventories", "outcome", "round_number", "turn_id", "starter", "holder",
-			"landlord", "direction", "extra_steps", "glue", "asleep", "water_next", "blast_amount", "deflected",
-			"sleep_pending", "healing", "recovery_blocked", "wards", "ward_used_this_turn", "stolen_clip_slot"]:
+			"landlord", "direction", "extra_steps", "glue", "asleep", "water_next", "blast_multiplier", "deflected",
+			"sleep_pending", "healing", "recovery_blocked", "wards", "ward_used_this_turn"]:
 		state[field] = _state.get(field)
 	var bomb := {}
 	for field in ["kind", "ticks", "living_at_start", "protected", "delays", "_fuse", "_probability"]:
@@ -97,7 +94,6 @@ func restore_checkpoint(config: Config, data: Dictionary) -> void:
 	_last_npc_discard_turn = data.last_discard
 	_bomb_rng.state = data.bomb_rng
 	_deal_rng.state = data.deal_rng
-	_last_phase = _phase()
 
 func _phase() -> Config.Mode:
 	var living := _state.living_count()
@@ -107,11 +103,6 @@ func _phase() -> Config.Mode:
 
 func _side(seat: int) -> int:
 	return Config.side_for(Config.Mode.LANDLORD if _state.landlord >= 0 else _config.mode, seat, _state.landlord)
-
-func _health_limit(seat: int) -> int:
-	if _config.mode == Config.Mode.TEAM and seat == _state.landlord:
-		return PROMOTED_LANDLORD_HEALTH_LIMIT
-	return _config.health_cap()
 
 func can_place_ward(actor: int) -> bool:
 	return (_state.outcome == &"" and actor >= 0 and actor < _state.health.size()
@@ -130,13 +121,6 @@ func place_ward(match_id: int, turn_id: int, actor: int) -> Dictionary:
 
 func gift_options(actor: int, tool: StringName) -> Array[int]:
 	var options: Array[int] = []
-	if tool == Items.CLIP:
-		var choices := clip_options(actor)
-		var target := _preferred_clip_recipient(actor, choices)
-		for slot: int in choices:
-			if target in choices[slot]:
-				options.append(slot)
-		return options
 	if _state.outcome != &"" or actor < 0 or actor >= _state.health.size() or _state.health[actor] <= 0 or _state.asleep[actor] > 0:
 		return options
 	var inventory: Array = _state.inventories[actor]
@@ -150,85 +134,40 @@ func gift_options(actor: int, tool: StringName) -> Array[int]:
 	return options
 
 func gift_recipient(actor: int, tool: StringName) -> int:
-	if tool == Items.CLIP:
-		return _preferred_clip_recipient(actor, clip_options(actor))
-	if tool != Items.POT or actor != _state.holder or not _allowed_item(actor, tool):
+	if not _allowed_item(actor, tool) or tool not in [Items.POT, Items.CLIP]:
 		return -1
+	if (tool == Items.CLIP) == (actor == _state.holder):
+		return -1
+	var has_ally := false
+	var fallback := -1
 	for step in range(1, _state.health.size()):
 		var seat := posmod(actor + step * _state.direction, _state.health.size())
-		if _state.health[seat] <= 0 or _side(seat) != _side(actor):
+		if _state.health[seat] <= 0:
 			continue
+		var allied := _side(seat) == _side(actor)
+		has_ally = has_ally or allied
 		var slots: Array = _state.inventories[seat].slice(0, SLOT_COUNT)
-		if slots.size() - slots.count(EMPTY_SLOT) < _config.inventory_limit:
+		if slots.size() - slots.count(EMPTY_SLOT) >= _config.inventory_limit:
+			continue
+		if allied and (tool != Items.CLIP or seat != _state.holder):
 			return seat
+		if not allied and fallback < 0:
+			fallback = seat
+	if not has_ally:
+		return fallback
 	return -1
 
-func clip_options(actor: int) -> Dictionary:
-	var choices := {}
-	if _state.outcome != &"" or actor not in range(_state.health.size()) or _state.health[actor] <= 0 or _state.asleep[actor] > 0:
-		return choices
-	if actor != _state.holder:
-		return choices
-	var inventory: Array = _state.inventories[actor]
-	if not inventory.has(Items.CLIP) or (_state.stolen_clip_slot < 0 and not _allowed_item(actor, Items.CLIP)):
-		return choices
-	var recipients: Array[int] = []
-	for seat in _state.health.size():
-		if seat == actor or _state.health[seat] <= 0:
-			continue
-		var slots: Array = _state.inventories[seat].slice(0, SLOT_COUNT)
-		if slots.size() - slots.count(EMPTY_SLOT) < _config.inventory_limit:
-			recipients.append(seat)
-	for slot in mini(inventory.size(), SLOT_COUNT):
-		var item: StringName = inventory[slot]
-		if item == EMPTY_SLOT or item == Items.CLIP:
-			continue
-		var targets := recipients.filter(func(seat: int) -> bool:
-			if item == Items.WATER and seat == _state.landlord:
-				return true
-			return Config.item_restriction(_phase(), seat == _state.landlord, item).is_empty())
-		if not targets.is_empty():
-			choices[slot] = targets
-	return choices
-
-func _preferred_clip_recipient(actor: int, choices: Dictionary) -> int:
-	var first := -1
-	for targets: Array in choices.values():
-		for seat: int in targets:
-			if _side(actor) == _side(seat):
-				return seat
-			if first == -1:
-				first = seat
-	return first
-
-func gift_item(match_id: int, turn_id: int, actor: int, tool: StringName, gift_slot: int,
-		chosen_seat: int = -1, tool_slot: int = -1) -> Dictionary:
-	if match_id != _match_id or turn_id != _state.turn_id:
+func gift_item(match_id: int, turn_id: int, actor: int, tool: StringName, gift_slot: int) -> Dictionary:
+	if match_id != _match_id or turn_id != _state.turn_id or not gift_options(actor, tool).has(gift_slot):
 		return {}
-	var target: int
-	if tool == Items.CLIP:
-		if _state.stolen_clip_slot >= 0:
-			tool_slot = _state.stolen_clip_slot
-		var choices := clip_options(actor)
-		target = chosen_seat if chosen_seat >= 0 else _preferred_clip_recipient(actor, choices)
-		if target not in choices.get(gift_slot, []):
-			return {}
-	else:
-		if not gift_options(actor, tool).has(gift_slot):
-			return {}
-		target = gift_recipient(actor, tool)
-	var source_slot := _find_item(_state.inventories[actor], tool, tool_slot)
-	if source_slot < 0:
-		return {}
+	var target := gift_recipient(actor, tool)
+	var source_slot: int = _state.inventories[actor].find(tool)
 	var item: StringName = _state.inventories[actor][gift_slot]
 	var target_slot: int = _state.inventories[target].find(EMPTY_SLOT)
-	if target_slot < 0:
-		target_slot = _state.inventories[target].size()
 	_write_slot(actor, source_slot, EMPTY_SLOT)
 	_write_slot(actor, gift_slot, EMPTY_SLOT)
 	_write_slot(target, target_slot, item)
-	return {"seat": actor, "source_slot": source_slot, "item": tool, "gift": item,
-		"gift_slot": gift_slot, "target": target, "target_slot": target_slot}
+	return {"seat": actor, "source_slot": source_slot, "item": tool, "gift": item, "target": target}
 
 func use_item(match_id: int, turn_id: int, actor: int, item: StringName,
 		target: int = -1, stolen: StringName = &"", source_slot: int = -1,
@@ -254,18 +193,9 @@ func use_item(match_id: int, turn_id: int, actor: int, item: StringName,
 		event["target_slot"] = stolen_index
 	elif not _can_apply(actor, item):
 		return {}
-	if effect not in [Items.WARD, Items.CLIP]:
+	if effect != Items.WARD:
 		Items.apply(_state, effect)
-	if effect == Items.CLIP:
-		_write_slot(actor, item_index, Items.CLIP)
-		_state.stolen_clip_slot = item_index
-		if clip_options(actor).is_empty():
-			_write_slot(actor, item_index, EMPTY_SLOT)
-			event["destroyed"] = true
-		else:
-			event["gift_ready"] = true
-	else:
-		_write_slot(actor, item_index, EMPTY_SLOT)
+	_write_slot(actor, item_index, EMPTY_SLOT)
 	var result := {"event": event}
 	if effect == Items.INSPECT:
 		result["private_reading"] = _bomb.inspect()
@@ -275,8 +205,7 @@ func slot_version(slot: Vector2i) -> int:
 	return _slot_versions.get(slot, 0)
 
 func discard_status(match_id: int, slot: Vector2i, item: StringName, version: int, actor: int = PLAYER) -> StringName:
-	if (_state == null or match_id != _match_id or _state.outcome != &"" or actor not in range(_state.health.size())
-			or _state.health[actor] <= 0 or _state.asleep[actor] > 0):
+	if _state == null or match_id != _match_id or _state.outcome != &"" or actor not in range(_state.health.size()) or _state.health[actor] <= 0:
 		return &"closed"
 	if slot.x != actor or slot.y < 0 or slot.y >= SLOT_COUNT or item == EMPTY_SLOT:
 		return &"invalid"
@@ -295,8 +224,6 @@ func discard_item(match_id: int, slot: Vector2i, item: StringName, version: int,
 	return true
 
 func _write_slot(seat: int, index: int, item: StringName) -> void:
-	if seat == _state.holder and index == _state.stolen_clip_slot and item != Items.CLIP:
-		_state.stolen_clip_slot = -1
 	var inventory: Array = _state.inventories[seat]
 	if index == inventory.size():
 		inventory.append(item)
@@ -330,8 +257,6 @@ func end_turn(match_id: int, turn_id: int, actor: int) -> Array[Dictionary]:
 	var events: Array[Dictionary] = []
 	if not _accepts(match_id, turn_id, actor):
 		return events
-	if _state.stolen_clip_slot >= 0:
-		_write_slot(actor, _state.stolen_clip_slot, EMPTY_SLOT)
 	var skipped: bool = _state.asleep[actor] > 0
 	if skipped:
 		events.append({"kind": &"skipped", "seat": actor})
@@ -339,6 +264,7 @@ func end_turn(match_id: int, turn_id: int, actor: int) -> Array[Dictionary]:
 	var landing: int = actor if route.is_empty() else route.back()
 	events.append({"kind": &"motion", "from": actor, "landing": landing, "path": route})
 	_state.holder = landing
+	_state.turn_id += 1
 	if not route.is_empty():
 		_state.extra_steps = 0
 	var delays_before := _bomb.delays
@@ -349,12 +275,14 @@ func end_turn(match_id: int, turn_id: int, actor: int) -> Array[Dictionary]:
 		var blast: Dictionary = _resolve_blast(landing)
 		eliminated = blast.eliminated
 		events.append(blast)
-	var sleep_starts := _state.sleep_pending > 0 and _state.health[actor] > 0
+	if skipped and _state.health[actor] > 0:
+		_state.asleep[actor] -= 1
+	if _state.sleep_pending > 0 and _state.health[actor] > 0:
+		_state.asleep[actor] += _state.sleep_pending
+		events.append({"kind": &"asleep", "seat": actor, "count": _state.asleep[actor]})
 	var block_recovery: bool = eliminated and _state.recovery_blocked
 	_bomb.protected = not exploded and _state.water_next
-	_state.advance_turn(actor)
-	if sleep_starts:
-		events.append({"kind": &"asleep", "seat": actor})
+	_state.clear_turn_effects()
 	if not exploded:
 		events.append({"kind": &"safe", "seat": landing, "delayed": _bomb.delays > delays_before})
 		return events
@@ -364,50 +292,43 @@ func end_turn(match_id: int, turn_id: int, actor: int) -> Array[Dictionary]:
 		events.append({"kind": &"finished", "outcome": _state.outcome})
 	else:
 		var promoted := _promote_landlord()
-		events.append(_start_round(eliminated and not block_recovery, block_recovery, promoted))
+		var opening := _start_round(eliminated and not block_recovery, block_recovery)
+		opening["promoted"] = promoted
+		events.append(opening)
 	return events
 
 func forfeit(seat: int) -> Array[Dictionary]:
 	var events: Array[Dictionary] = []
 	if _state.outcome != &"" or seat not in range(_state.health.size()) or _state.health[seat] <= 0:
 		return events
-	if _state.stolen_clip_slot >= 0:
-		_write_slot(_state.holder, _state.stolen_clip_slot, EMPTY_SLOT)
 	_state.health[seat] = 0
 	_state.asleep[seat] = 0
-	var blocked := _state.recovery_blocked
-	_state.clear_turn_effects()
+	_state.wards[seat] = false
 	events.append({"kind": &"forfeit", "seat": seat})
 	_state.outcome = _outcome()
 	if _state.outcome != &"":
 		events.append({"kind": &"finished", "outcome": _state.outcome})
 	else:
+		var blocked := _state.recovery_blocked
 		var promoted := _promote_landlord()
+		_state.clear_turn_effects()
 		_state.extra_steps = 0
-		events.append(_start_round(not blocked, blocked, promoted))
+		var opening := _start_round(not blocked, blocked)
+		opening.promoted = promoted
+		events.append(opening)
 	return events
 
 func _promote_landlord() -> int:
-	var landlord := next_landlord(_state.health, _config.mode, _state.landlord)
-	if landlord < 0:
+	if _config.mode != Config.Mode.TEAM or _state.landlord >= 0 or _state.living_count() != 3:
 		return -1
-	_state.landlord = landlord
-	_state.health[landlord] = promoted_landlord_health(_state.health[landlord])
-	_write_slot(landlord, SLOT_COUNT, Items.BLOCK if _config.item_enabled(Config.Mode.LANDLORD, true, Items.BLOCK) else EMPTY_SLOT)
-	return landlord
-
-static func next_landlord(health: Array[int], opening_mode: int, landlord: int) -> int:
-	if opening_mode != Config.Mode.TEAM or landlord >= 0 or health.size() != 4 or health.count(0) != 1:
-		return -1
-	return (health.find(0) + 2) % 4
-
-static func promoted_landlord_health(hp: int) -> int:
-	return mini(PROMOTED_LANDLORD_HEALTH_LIMIT, hp * 2)
-
-static func opening_recovery(landlord: int, promoted: int, seat: int) -> int:
-	if promoted >= 0:
-		return int(seat != promoted)
-	return 1 if landlord < 0 else 2
+	for seat in _state.health.size():
+		if _state.health[seat] == 0:
+			var landlord := (seat + 2) % 4
+			_state.landlord = landlord
+			_state.health[landlord] = mini(_config.health_cap(), _state.health[landlord] * 2)
+			_write_slot(landlord, SLOT_COUNT, Items.BLOCK if _config.item_enabled(Config.Mode.LANDLORD, true, Items.BLOCK) else EMPTY_SLOT)
+			return landlord
+	return -1
 
 func _outcome() -> StringName:
 	return outcome_for(PLAYER)
@@ -430,40 +351,36 @@ func outcome_for(seat: int) -> StringName:
 	return &"lost" if opposing_alive else &"draw"
 
 func _resolve_blast(landing: int) -> Dictionary:
-	var amount := _state.blast_amount
+	var amount := _state.blast_multiplier
 	var affected: Array[Dictionary] = []
 	var eliminated: bool = false
 	for target in Items.blast_targets(_state.health, landing, _state.deflected):
 		var old_health: int = _state.health[target]
 		var immune: bool = not _state.healing and _state.asleep[target] > 0
 		if _state.healing:
-			_state.health[target] = mini(_health_limit(target), old_health + amount)
+			_state.health[target] = mini(_config.health_cap(), old_health + amount)
 		elif not immune:
 			_state.health[target] = maxi(0, old_health - amount + int(_state.wards[target]))
 		var died: bool = _state.health[target] == 0
+		if died:
+			_state.asleep[target] = 0
 		eliminated = eliminated or died
 		affected.append({"seat": target, "health": _state.health[target],
 			"delta": _state.health[target] - old_health, "immune": immune,
 			"warded": not _state.healing and not immune and _state.wards[target], "eliminated": died})
 	return {"kind": &"blast", "seat": landing, "affected": affected,
-		"eliminated": eliminated, "healing": _state.healing, "blast_amount": _state.blast_amount}
+		"eliminated": eliminated, "healing": _state.healing, "blast_multiplier": _state.blast_multiplier}
 
 func _stealable_slot(actor: int, target: int, item: StringName, slot: int = -1) -> int:
 	if (target < 0 or target >= _state.health.size() or target == actor
-			or _state.health[target] <= 0):
-		return -1
-	if item != Items.CLIP and item != Items.WARD and not _can_apply(actor, item):
-		return -1
-	if item == Items.CLIP and _state.stolen_clip_slot >= 0:
+			or _state.health[target] <= 0 or (item != Items.WARD and not _can_apply(actor, item))
+			or (_phase() != Config.Mode.TEAM and _side(target) == _side(actor))):
 		return -1
 	var index := _find_item(_state.inventories[target], item, slot)
 	return index if index < SLOT_COUNT else -1
 
 func _allowed_item(actor: int, item: StringName) -> bool:
 	if item == Items.BLOCK and actor == _state.landlord and _state.inventories[actor].size() > SLOT_COUNT and _state.inventories[actor][SLOT_COUNT] == Items.BLOCK:
-		return true
-	# 三人地主不发水瓶，但拿到后可以使用。
-	if item == Items.WATER and _phase() == Config.Mode.LANDLORD and actor == _state.landlord:
 		return true
 	return _config.item_enabled(_phase(), actor == _state.landlord, item)
 
@@ -495,7 +412,7 @@ func configure_turn_preview(view: Dictionary) -> void:
 	_config = Config.new()
 	_config.mode = view.opening_mode
 	_config.item_overrides = view.get("item_overrides", {})
-	_config.maximum_hp = view.health_limits[1 if view.landlord == PLAYER else PLAYER]
+	_config.maximum_hp = view.max_health
 	_config.inventory_limit = view.inventory_limit
 	_match_id = view.match_id
 	# The search receives its risk distribution separately from the live bomb.
@@ -510,18 +427,13 @@ func preview_holder_actions(state: State) -> Array[Dictionary]:
 		if not offered.has(item):
 			options.append({"item": Items.POT, "seat": state.holder, "gift_slot": slot})
 			offered.append(item)
-	for slot in gift_options(state.holder, Items.CLIP):
-		var item: StringName = state.inventories[state.holder][slot]
-		if not offered.has(item):
-			options.append({"item": Items.CLIP, "seat": state.holder, "gift_slot": slot})
-			offered.append(item)
 	return options
 
 func preview_holder_action(state: State, action: Dictionary) -> Dictionary:
 	_state = state.copy_turn()
 	var actor: int = state.holder
-	if action.item in [Items.POT, Items.CLIP]:
-		var gift := gift_item(_match_id, state.turn_id, actor, action.item, action.gift_slot)
+	if action.item == Items.POT:
+		var gift := gift_item(_match_id, state.turn_id, actor, Items.POT, action.gift_slot)
 		return {"state": _state, "gift": gift} if not gift.is_empty() else {}
 	var used := use_item(_match_id, state.turn_id, actor, action.item, action.get("target", -1),
 		action.get("stolen", EMPTY_SLOT))
@@ -541,30 +453,27 @@ func _landing() -> int:
 	var route: Array[int] = _route()
 	return _state.holder if route.is_empty() else route.back()
 
-func _start_round(heal: bool, blocked: bool = false, promoted: int = -1) -> Dictionary:
-	var switched := _state.round_number > 0 and _phase() != _last_phase
-	if _config.mode == Config.Mode.DUEL and _config.solo_duel_player_starts_rounds and _state.health[PLAYER] > 0:
-		_state.starter = PLAYER
-	elif _state.round_number > 0:
+func _start_round(heal: bool, blocked: bool = false) -> Dictionary:
+	if _state.round_number > 0:
 		_state.starter = Ring.path(_state.health, _state.starter, 1, 1)[0]
 	_state.round_number += 1
 	_state.holder = _state.starter
 	_state.direction = 1
+	_state.asleep.fill(0)
 	_state.wards.fill(false)
 	var deal: int = _deal_rng.randi_range(_config.minimum_deal, _config.maximum_deal)
 	var added: Array[int] = []
 	var healed: Array[int] = []
 	var restored: Array[int] = []
+	var recovery := 1 if _state.landlord < 0 else 2
 	for seat in range(_state.health.size()):
 		var count: int = 0
 		var before := _state.health[seat]
 		if _state.health[seat] > 0:
-			var limit := _health_limit(seat)
-			if heal and before < limit:
-				_state.health[seat] = mini(limit, before + opening_recovery(_state.landlord, promoted, seat))
-			if _state.health[seat] > before:
+			if heal and _state.health[seat] < _config.health_cap():
+				_state.health[seat] = mini(_config.health_cap(), _state.health[seat] + recovery)
 				healed.append(seat)
-			count = _deal_to(seat, deal + int(seat == _state.landlord), _round_pool(seat), switched)
+			count = _deal_to(seat, deal + int(seat == _state.landlord), _round_pool(seat), _state.round_number > 1)
 		added.append(count)
 		restored.append(_state.health[seat] - before)
 	var type: StringName = Bomb.TIMED
@@ -573,10 +482,9 @@ func _start_round(heal: bool, blocked: bool = false, promoted: int = -1) -> Dict
 			and _state.round_number % 2 == 0):
 		type = Bomb.CHANCE
 	_bomb.start(type, _state.living_count(), _bomb_rng)
-	_last_phase = _phase()
 	return {"kind": &"round", "round": _state.round_number, "seat": _state.holder,
 		"dealt": added, "healed": healed, "restored": restored, "recovery_due": heal or blocked,
-		"recovery_blocked": blocked, "bomb": type, "promoted": promoted}
+		"recovery_blocked": blocked, "bomb": type}
 
 func _round_pool(seat: int = PLAYER) -> Array[StringName]:
 	var pool: Array[StringName] = []
@@ -600,7 +508,7 @@ func _deal_to(seat: int, requested: int, pool: Array[StringName], replace_old: b
 	if replace_old:
 		for slot in range(ordinary.size()):
 			if ordinary[slot] != EMPTY_SLOT and not _config.item_enabled(_phase(), seat == _state.landlord, ordinary[slot]):
-				_write_slot(seat, slot, EMPTY_SLOT if pool.is_empty() else _draw_item(pool, inventory))
+				_write_slot(seat, slot, EMPTY_SLOT if pool.is_empty() else pool[_deal_rng.randi_range(0, pool.size() - 1)])
 	if pool.is_empty():
 		return 0
 	var capacity := _config.inventory_limit - (ordinary.size() - ordinary.count(EMPTY_SLOT))
@@ -610,13 +518,7 @@ func _deal_to(seat: int, requested: int, pool: Array[StringName], replace_old: b
 			break
 		if slot < inventory.size() and inventory[slot] != EMPTY_SLOT:
 			continue
-		var item := _draw_item(pool, inventory)
+		var item := pool[_deal_rng.randi_range(0, pool.size() - 1)]
 		_write_slot(seat, slot, item)
 		count += 1
 	return count
-
-func _draw_item(pool: Array[StringName], inventory: Array) -> StringName:
-	var weights := PackedFloat32Array()
-	for item in pool:
-		weights.append(pow(0.5, maxi(0, inventory.count(item) - 1)))
-	return pool[_deal_rng.rand_weighted(weights)]

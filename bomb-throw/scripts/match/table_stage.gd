@@ -106,10 +106,6 @@ const ITEM_WIDTH := 0.34
 const ITEM_SETBACK: float = 0.035
 const SELECTED_LIFT := 0.057
 const HOVER_LIFT := 0.027
-const SLOT_SELECTED := Color("#ffcd78")
-const ACTIVE_TOOL_OUTLINE := Color("#70e6e6")
-const GLOVE_TARGET := Color("#a8e2c2")
-const GLOVE_LOCK := Color("#ffaf6c")
 const SLOT_COUNT: int = 8
 @onready var _camera: Camera3D = $PlayerEye/Camera3D
 @onready var _base_fov: float = _camera.fov
@@ -128,8 +124,6 @@ var _cells: Array[Array] = []
 var _pistons: Array[Array] = []
 var _shown_items: Array[Array] = []
 var _slot_skins: Array[Array] = []
-var _slot_outlines: Array[Array] = []
-var _slot_corner_art: Texture2D
 var _chairs: Dictionary[int, MeshInstance3D] = {}
 var _available_slots: Array[Vector2i] = []
 var _slot_targets: Array[Vector2i] = []
@@ -141,9 +135,6 @@ var _preview_spin: Tween
 var _preview_transition: Tween
 var _slot_selection := Vector2i(-1, -1)
 var _slot_hover := Vector2i(-1, -1)
-var _glove_aim := false
-var _gift_source := Vector2i(-1, -1)
-var _slot_lock := Vector2i(-1, -1)
 var _lifts: Dictionary[Vector2i, Tween] = {}
 var _inventory_moves: Dictionary[Vector2i, Tween] = {}
 var _consumed: Array[Vector2i] = []
@@ -175,19 +166,8 @@ var _landlord := -1
 var _special_slots: Array[Node3D] = []
 var _watch_npc := true
 var _camera_motion_id := 0
-var _camera_frozen := false
 var _discard_pending := Vector2i(-1, -1)
 var _follow_carrier := false
-
-func freeze_camera(frozen: bool) -> void:
-	_camera_frozen = frozen
-	_camera_motion_id += 1
-	_follow_carrier = false
-
-func seat_display_name(seat: int, names: Array) -> String:
-	if seat < names.size():
-		return names[seat]
-	return "你" if seat == 0 else ["工人", "工头", "机械师"][_seat_layout[seat] - 1]
 
 func configure(mode: Config.Mode) -> void:
 	_mode = mode
@@ -210,7 +190,6 @@ func _ready() -> void:
 	_camera_home = _camera.global_transform
 	_build_pendant_beam()
 	_shadow_texture = _make_shadow()
-	_slot_corner_art = _make_slot_corners()
 	_label_font.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC"])
 	_table.name = "CasinoTable"
 	add_child(_table)
@@ -408,7 +387,6 @@ func _build_tray(seat: int) -> void:
 	var cells: Array[Node3D] = []
 	var pistons: Array[Node3D] = []
 	var skins: Array[Sprite3D] = []
-	var outlines: Array[Sprite3D] = []
 	var shown: Array[StringName] = []
 	for index in range(SLOT_COUNT + int(_mode != Config.Mode.DUEL)):
 		var point := _cell_center(seat, index)
@@ -428,13 +406,6 @@ func _build_tray(seat: int) -> void:
 		skin.scale.y = CELL_SIZE.y / CELL_SIZE.x
 		skin.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 		skins.append(skin)
-		var outline := _sprite(_slot_corner_art, Vector3.UP * 0.014, CELL_SIZE.x)
-		outline.reparent(cell, false)
-		outline.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-		outline.rotation_degrees.x = -90
-		outline.scale.y = skin.scale.y
-		outline.hide()
-		outlines.append(outline)
 		var piston := Node3D.new()
 		piston.position.y = EMPTY_DEPTH
 		cell.add_child(piston)
@@ -452,17 +423,8 @@ func _build_tray(seat: int) -> void:
 	_tokens.append(slots)
 	_cells.append(cells)
 	_slot_skins.append(skins)
-	_slot_outlines.append(outlines)
 	_pistons.append(pistons)
 	_shown_items.append(shown)
-
-func _make_slot_corners() -> Texture2D:
-	var art := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
-	for x in [2, 62]:
-		for y in [2, 62]:
-			art.fill_rect(Rect2i(x if x == 2 else x - 17, y if y == 2 else y - 3, 17, 3), Color.WHITE)
-			art.fill_rect(Rect2i(x if x == 2 else x - 3, y if y == 2 else y - 17, 3, 17), Color.WHITE)
-	return ImageTexture.create_from_image(art)
 
 func _cell_center(seat: int, index: int) -> Vector2:
 	var physical := _seat_layout[seat]
@@ -728,23 +690,17 @@ func _nearest_touch_slot(point: Vector2, targets: Array[Vector2i]) -> Vector2i:
 				limit = distance
 	return closest
 
-func highlight_slots(selected: Vector2i, targets: Array[Vector2i], hovered: Vector2i = Vector2i(-1, -1),
-		glove_aim: bool = false, locked_target: Vector2i = Vector2i(-1, -1),
-		gift_source: Vector2i = Vector2i(-1, -1)) -> void:
+func highlight_slots(selected: Vector2i, targets: Array[Vector2i], hovered: Vector2i = Vector2i(-1, -1)) -> void:
 	var previous_selected := _slot_selection
 	var previous_hover := _slot_hover
-	var previous_lock := _slot_lock
 	_slot_selection = selected
 	_slot_hover = hovered
-	_glove_aim = glove_aim
-	_gift_source = gift_source
-	_slot_lock = locked_target
 	_slot_targets.assign(targets)
 	for seat in range(_cells.size()):
 		for index in range(_cells[seat].size()):
 			_refresh_slot_skin(Vector2i(seat, index))
 	var changed: Array[Vector2i] = []
-	for slot in [previous_selected, previous_hover, previous_lock, selected, hovered, locked_target]:
+	for slot in [previous_selected, previous_hover, selected, hovered]:
 		if slot.x >= 0 and not changed.has(slot):
 			changed.append(slot)
 			_lift_slot(slot)
@@ -757,20 +713,8 @@ func set_available_slots(slots: Array[Vector2i]) -> void:
 
 func _refresh_slot_skin(slot: Vector2i) -> void:
 	var skin: Sprite3D = _slot_skins[slot.x][slot.y]
-	var outline: Sprite3D = _slot_outlines[slot.x][slot.y]
 	var occupied: bool = _shown_items[slot.x][slot.y] != &""
-	outline.visible = occupied and (slot == _slot_selection or slot == _slot_lock
-		or slot == _gift_source or (_glove_aim and slot in _slot_targets))
-	if outline.visible:
-		if slot == _slot_lock:
-			outline.modulate = GLOVE_LOCK
-		elif slot == _gift_source or (slot == _slot_selection and _glove_aim):
-			outline.modulate = ACTIVE_TOOL_OUTLINE
-		elif slot == _slot_selection:
-			outline.modulate = SLOT_SELECTED
-		else:
-			outline.modulate = Color(GLOVE_TARGET, 0.65)
-	var highlighted := slot == _slot_selection or slot == _gift_source or slot == _slot_hover or _slot_targets.has(slot)
+	var highlighted := slot == _slot_selection or slot == _slot_hover or _slot_targets.has(slot)
 	skin.modulate = Color.WHITE if highlighted else _print_tint(skin.global_position)
 	if slot.y == SLOT_COUNT:
 		skin.texture = SPECIAL_ART
@@ -792,8 +736,7 @@ func _lift_slot(slot: Vector2i) -> void:
 	if _lifts.has(slot):
 		_lifts[slot].kill()
 	var token: Sprite3D = _tokens[slot.x][slot.y]
-	var raised := SELECTED_LIFT if slot == _slot_selection or slot == _slot_lock else (
-		HOVER_LIFT if slot == _slot_hover else 0.0)
+	var raised := SELECTED_LIFT if slot == _slot_selection else (HOVER_LIFT if slot == _slot_hover else 0.0)
 	var target: Vector3 = _item_position() + Vector3.UP * raised
 	var tween := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_lifts[slot] = tween
@@ -822,30 +765,8 @@ func animate_discard(slot: Vector2i, definitions: Dictionary, pace: float) -> vo
 	if _shown_items[slot.x][slot.y] != &"":
 		_update_inventory_slot(slot, &"", definitions, pace)
 
-func play_clip_transfer(event: Dictionary, texture: Texture2D, pace: float, take: Callable,
-		sound: Callable) -> void:
-	var clip := Vector2i(event.seat, event.source_slot)
-	var gift := Vector2i(event.seat, event.gift_slot)
-	var origin: Vector3 = _cells[gift.x][gift.y].global_position + _item_position()
-	var destination: Vector3 = _cells[event.target][event.target_slot].global_position + _item_position()
-	var take_items := func() -> void:
-		take.call(clip)
-		take.call(gift)
-	if pace < 0.05 or texture == null:
-		take_items.call()
-		sound.call()
-		return
-	var performance := ItemPerformance.new()
-	add_child(performance)
-	var frame := Callable()
-	if event.seat == 0 or _watch_npc:
-		frame = _frame_item.bind(_camera_motion_id)
-	await performance.transfer(_camera, texture, origin, destination, event.seat, pace, take_items, sound, frame)
-	if frame.is_valid():
-		await focus_holder(event.seat, pace)
-
 func play_item_action(event: Dictionary, source: Vector2i, target: Vector2i, pace: float,
-		take: Callable, sound: Callable, impact: Callable) -> void:
+		take: Callable, sound: Callable, impact: Callable, gesture: Callable = Callable()) -> void:
 	var from: Sprite3D = _tokens[source.x][source.y]
 	var stolen: Sprite3D = _tokens[target.x][target.y] if target.x >= 0 else null
 	var effect: StringName = event.get("stolen", event.item)
@@ -876,7 +797,7 @@ func play_item_action(event: Dictionary, source: Vector2i, target: Vector2i, pac
 		camera_frame = _frame_item.bind(action_id)
 	await show.play(_camera, from, stolen, event.item, effect, source.x, source.y % 2 == 1,
 		focus, pace, take.bind(source), take.bind(target), sound, impact,
-		camera_frame, detail_distance, contact)
+		camera_frame, detail_distance, contact, gesture)
 	if camera_frame.is_valid() and action_id == _camera_motion_id:
 		await focus_holder(source.x, pace)
 
@@ -907,7 +828,7 @@ func show_item_impact(item: StringName, view: Dictionary, pace: float) -> void:
 		Items.INSPECT:
 			_impact_marker(_carrier.global_position, "", blue, pace)
 		Items.DOUBLE:
-			_impact_marker(_carrier.global_position, "+%d" % (view.blast_amount - 1), amber, pace)
+			_impact_marker(_carrier.global_position, "×%d" % view.blast_multiplier, amber, pace)
 		Items.DEFLECT:
 			for seat in Items.blast_targets(view.health, landing, true):
 				var at := _seat_stop(seat)
@@ -949,9 +870,7 @@ func _impact_marker(at: Vector3, caption: String, tint: Color, pace: float) -> v
 		pulse.tween_callback(label.queue_free)
 	pulse.tween_callback(ring.queue_free)
 
-func focus_new_bomb(pace: float, starter: int = 0) -> void:
-	if starter != 0 and not _watch_npc:
-		return
+func focus_new_bomb(pace: float) -> void:
 	var focus := _carrier.global_position + Vector3.UP * (BOMB_HEIGHT - 0.06)
 	await _camera_move(focus, 1.72, 0.36 * pace)
 
@@ -962,9 +881,9 @@ func set_npc_observation(watch_action: bool, pace: float) -> void:
 		restore_camera(pace)
 
 func focus_holder(seat: int, pace: float) -> void:
-	if seat == 0:
+	if seat == 0 or not _watch_npc:
 		await restore_camera(pace)
-	elif _watch_npc and pace >= 0.05:
+	elif pace >= 0.05:
 		var focus := _seat_stop(seat).lerp(_portraits[seat].global_position, 0.53)
 		focus.x *= 0.66
 		focus.y -= 0.16
@@ -973,8 +892,6 @@ func focus_holder(seat: int, pace: float) -> void:
 		await _move_camera_to(pose, 0.43 * pace)
 
 func restore_camera(pace: float) -> void:
-	if _camera_frozen:
-		return
 	_camera_motion_id += 1
 	if pace < 0.05:
 		_camera.global_transform = _camera_home
@@ -988,15 +905,13 @@ func _frame_item(focus: Vector3, distance: float, duration: float, action_id: in
 		await _camera_move(focus, distance, duration)
 
 func _set_camera_pose(pose: Transform3D, motion_id: int) -> void:
-	if not _camera_frozen and motion_id == _camera_motion_id:
+	if motion_id == _camera_motion_id:
 		_camera.global_transform = pose
 
 func _camera_move(focus: Vector3, distance: float, duration: float) -> void:
 	await _move_camera_to(_framing_pose(focus, distance), duration)
 
 func _move_camera_to(pose: Transform3D, duration: float) -> void:
-	if _camera_frozen:
-		return
 	var motion := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	motion.tween_method(_set_camera_pose.bind(_camera_motion_id), _camera.global_transform, pose, duration)
 	await motion.finished
@@ -1007,7 +922,7 @@ func _framing_pose(focus: Vector3, distance: float) -> Transform3D:
 	return Transform3D(Basis.IDENTITY, eye).looking_at(focus)
 
 func _process(delta: float) -> void:
-	if _follow_carrier and not _camera_frozen:
+	if _follow_carrier:
 		var focus := _carrier.global_position + Vector3.UP * (BOMB_HEIGHT + 0.10)
 		_camera.global_transform = _camera.global_transform.interpolate_with(
 			_framing_pose(focus, 3.35), 1.0 - exp(-7.0 * delta))
@@ -1019,8 +934,7 @@ func press_turn_button(seat: int, pace: float, click_sound: Callable, on_pressed
 		return
 	var button := _turn_buttons[seat]
 	var at := button.global_position
-	if seat == 0 or _watch_npc:
-		_camera_move(at + Vector3.UP * 0.15, 2.2, 0.32 * pace)
+	_camera_move(at + Vector3.UP * 0.15, 2.2, 0.32 * pace)
 	var hand := _sprite(PRESS_HAND, at + Vector3.UP * 0.65, 0.56)
 	var approach := SEATS[_seat_layout[seat]]
 	var start := at + (Vector3(approach.x, at.y, approach.z) - at).normalized() * 0.50 - Vector3.UP * 0.22
@@ -1049,7 +963,7 @@ func press_turn_button(seat: int, pace: float, click_sound: Callable, on_pressed
 	release.parallel().tween_property(hand, "modulate:a", 0.0, 0.23 * pace)
 	await release.finished
 	hand.queue_free()
-	if seat == 0:
+	if seat == 0 or not _watch_npc:
 		await restore_camera(pace)
 
 func play_ward(seat: int, slot: int, icon: Texture2D, pace: float) -> void:
@@ -1058,8 +972,7 @@ func play_ward(seat: int, slot: int, icon: Texture2D, pace: float) -> void:
 	var cell: Node3D = _cells[seat][slot]
 	var at := cell.global_position + Vector3.UP * 0.2
 	var seal := _sprite(icon, at, 0.44)
-	if _watch_npc:
-		await _camera_move(at, 1.95, 0.25 * pace)
+	await _camera_move(at, 1.95, 0.25 * pace)
 	var motion := seal.create_tween().set_trans(Tween.TRANS_SINE)
 	motion.tween_property(seal, "position:y", at.y + 0.25, 0.28 * pace)
 	motion.parallel().tween_property(seal, "rotation:z", -0.24, 0.28 * pace)
@@ -1135,7 +1048,7 @@ func show_state(view: Dictionary, definitions: Dictionary, pace: float, show_bom
 			portrait.modulate = _print_tint(portrait.global_position) if alive and view.asleep[seat] == 0 else Color("#666e70")
 			var label: Label3D = _health_labels[seat]
 			var names: Array = view.get("names", [])
-			var title := seat_display_name(seat, names)
+			var title: String = names[seat] if seat < names.size() else ["工人", "工头", "机械师"][_seat_layout[seat] - 1]
 			label.text = title
 			label.pixel_size = 0.0044 * minf(1.0, 8.0 / maxi(1, title.length()))
 			label.modulate = Color("#f3e6c7") if alive else Color("#978f82")
@@ -1272,7 +1185,7 @@ func play_motion(from: int, route: Array, direction: int, pace: float) -> void:
 	_turn_wheel(_seat_angle(destination))
 	await _slide_carrier(_stop_radius(destination), 0.49 * pace)
 	_follow_carrier = false
-	if destination == 0 and _watch_npc:
+	if destination == 0:
 		await restore_camera(pace)
 
 func dock_for_round() -> void:

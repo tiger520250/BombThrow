@@ -20,6 +20,7 @@ var _point: Vector3
 var _camera: Camera3D
 var _frame: Callable
 var _detail_distance: float
+var _gesture: Callable
 var _contact: Vector3
 var _hand_pose: Array[int] = [REACH, REACH]
 var _sleeve_tint := Color.WHITE
@@ -31,44 +32,24 @@ func _ready() -> void:
 		add_child(sprite)
 		sprite.hide()
 
-func transfer(camera: Camera3D, texture: Texture2D, origin: Vector3, destination: Vector3,
-		seat: int, pace: float, take: Callable, sound: Callable, frame: Callable) -> void:
-	_camera = camera
-	_clock = pace
-	_frame = frame
-	_primary = int(origin.x > 0)
-	_sleeve_tint = [Color.WHITE, Color("#d4bfab"), Color("#e1cb9e"), Color("#c0c8c9")][seat]
-	_close_up(origin, 2.35, 0.38 * pace)
-	_set_hand(_primary, REACH, origin + Vector3.DOWN * 0.40)
-	await _reach(origin, 0.50)
-	_set_prop(texture, origin)
-	_set_hand(_primary, GRIP, origin)
-	take.call()
-	await _move(origin.lerp(destination, 0.5) + Vector3.UP * 0.38, 0.54)
-	_close_up(destination, 2.35, 0.44 * pace)
-	await _move(destination, 0.58)
-	sound.call()
-	_prop.hide()
-	_set_hand(_primary, REACH, destination)
-	await _move(destination + Vector3.DOWN * 0.35, 0.33, 0.0)
-	queue_free()
-
 func play(camera: Camera3D, source: Sprite3D, stolen: Sprite3D, item: StringName,
 		effect: StringName, seat: int, right: bool, focus: Vector3, pace: float,
 		take: Callable, take_stolen: Callable, sound: Callable, impact: Callable,
-		frame: Callable, detail_distance: float, contact: Vector3) -> void:
+		frame: Callable, detail_distance: float, contact: Vector3, gesture: Callable) -> void:
 	var source_texture := source.texture
 	var stolen_texture: Texture2D = stolen.texture if stolen != null else null
 	var target := stolen.global_position if stolen != null else Vector3.ZERO
 	_camera = camera
 	_frame = frame
 	_detail_distance = detail_distance
+	_gesture = gesture
 	_contact = contact
 	_base = focus
 	_clock = pace
 	_primary = int(right) if seat == 0 else int(source.global_position.x > focus.x)
 	_sleeve_tint = [Color.WHITE, Color("#d4bfab"), Color("#e1cb9e"), Color("#c0c8c9")][seat]
 	var origin := source.global_position
+	_cue(item, "取出道具")
 	_close_up(origin, 2.35, 0.38 * pace)
 	var rightward := camera.global_basis.x
 	var approach := -camera.global_basis.y * 0.65
@@ -80,28 +61,27 @@ func play(camera: Camera3D, source: Sprite3D, stolen: Sprite3D, item: StringName
 	_set_prop(source_texture, origin)
 	_set_hand(_primary, GRIP, origin)
 	take.call()
+	if item != Items.GLOVE:
+		_cue(item, "移到操作位置")
 	_close_up(focus, detail_distance, 0.60 * pace)
 	await _move(focus, 0.64)
 	if item == Items.GLOVE and stolen != null:
+		_cue(item, "戴上手套")
 		sound.call(item)
 		await _tilt(-0.32, 0.43, PINCH)
 		_equip_glove(source_texture)
 		_prop.hide()
+		_cue(item, "伸向选中的道具格")
 		_close_up(target, 1.85, 0.62 * pace)
 		await _move(target, 0.67)
 		_set_prop(stolen_texture, target)
+		_cue(effect, "抓住道具，拉回使用席")
 		take_stolen.call()
 		_close_up(focus, detail_distance, 0.65 * pace)
 		await _move(focus, 0.72)
 		_hands[_primary].flip_h = false
 		_set_hand(_primary, GRIP, focus)
-	if effect == Items.CLIP:
-		await _move(origin, 0.65)
-		_prop.hide()
-		sound.call(effect)
-		impact.call()
-	else:
-		await _operate(effect, sound, impact)
+	await _operate(effect, sound, impact)
 	_set_hand(1 - _primary, REACH, _point)
 	await _move(_point - _camera.global_basis.y * 0.60, 0.55, 0.0)
 	queue_free()
@@ -111,28 +91,36 @@ func _operate(item: StringName, sound: Callable, impact: Callable) -> void:
 	await _hold(0.36)
 	match item:
 		Items.REVERSE:
+			_cue(item, "在弹身旁转动方向盘，改变传递方向")
 			_set_hand(1 - _primary, GRIP, _point)
 			await _tilt(0.27, 0.40, GRIP)
 			for angle in [-0.52, -1.14, -1.85]:
 				await _tilt(angle, 0.34, GRIP)
 		Items.WATER:
+			_cue(item, "扶住瓶身，拧开瓶盖")
 			_close_up(_base + Vector3.UP * 0.10, _detail_distance, 0.36 * _clock)
 			await _open_top(0.20, 0.67)
+			_cue(item, "把水浇到弹壳上")
 			await _pour_at_contact(Color("#83c3d5"), 0.68)
 		Items.BOOST:
+			_cue(item, "倾斜小碟，让大力丸滑向炸弹")
 			await _tilt(-0.48, 0.45, CUP)
 			_close_up(_base + Vector3.DOWN * 0.13, _detail_distance - 0.12, 0.48 * _clock)
 			await _release_ball(Color("#ddab54"), false)
 		Items.GLUE:
+			_cue(item, "拧开胶水")
 			await _open_top(0.27, 0.52)
+			_cue(item, "把胶挤到炸弹底部")
 			await _pour_at_contact(Color("#e5c9a0"), 0.86)
 		Items.INSPECT:
+			_cue(item, "对准炸弹，查看本回合风险")
 			_hands[1 - _primary].hide()
 			_close_up(_contact, _detail_distance, 0.48 * _clock)
 			await _move(_contact + _camera.global_basis.x * -0.16 + Vector3.UP * 0.09, 0.52)
 			await _tilt(-0.24, 0.36, GRIP)
 			await _tilt(0.14, 0.43, GRIP)
 		Items.DOUBLE:
+			_cue(item, "将印面压在弹壳上")
 			await _tilt(-0.48, 0.39, GRIP)
 			var stamp := _contact + Vector3.UP * 0.15
 			_close_up(_contact + Vector3.UP * 0.14, _detail_distance + 0.16, 0.43 * _clock)
@@ -140,23 +128,28 @@ func _operate(item: StringName, sound: Callable, impact: Callable) -> void:
 			await _tilt(0.0, 0.25, GRIP)
 			await _move(stamp, 0.21)
 		Items.DEFLECT:
+			_cue(item, "把偏转器移到弹身前，打开两侧导向")
 			await _move(_contact + _camera.global_basis.x * 0.19, 0.39)
 			await _tilt(-0.58, 0.51, PINCH)
 			await _tilt(0.55, 0.52, PINCH)
 			_close_up(_base, _detail_distance + 0.55, 0.45 * _clock)
 		Items.SLEEP:
+			_cue(item, "推开药盒，将药丸倒进掌心")
 			await _open_top(0.35, 0.68)
 			await _release_ball(Color("#539baa"), true)
 			_close_up(_base + Vector3.UP * 0.16, _detail_distance, 0.40 * _clock)
 			await _move(_base + Vector3.UP * 0.22, 0.49)
 		Items.HEAL:
+			_cue(item, "在弹身前翻转反转牌")
 			await _tilt(0.23, 0.38, PINCH)
 			_close_up(_contact + Vector3.UP * 0.12, _detail_distance, 0.36 * _clock)
 			await _move(_contact + _camera.global_basis.x * 0.15 + Vector3.UP * 0.10, 0.43)
 			await _flip_card()
 		Items.BLOCK:
+			_cue(item, "拔开黑色药水的瓶塞")
 			_close_up(_base + Vector3.UP * 0.09, _detail_distance, 0.38 * _clock)
 			await _open_top(0.20, 0.77)
+			_cue(item, "把黑色药水滴到弹壳上")
 			await _pour_at_contact(Color("#695084"), 0.85)
 	sound.call(item)
 	impact.call()
@@ -279,6 +272,10 @@ func _pour_at_contact(tint: Color, seconds: float) -> void:
 		motion.tween_callback(drop.queue_free)
 		await _hold(seconds * 0.23)
 	await _hold(seconds * 0.37)
+
+func _cue(item: StringName, text: String) -> void:
+	if _gesture.is_valid():
+		_gesture.call(item, text)
 
 func _release_ball(tint: Color, capsule: bool) -> void:
 	var ball := _bead(tint, 0.051, _point)
